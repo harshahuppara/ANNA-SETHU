@@ -60,6 +60,7 @@ export function DualMapView({
   } | null>(routeSummary || null);
 
   const googleApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+  const cartoApiKey = import.meta.env.VITE_CARTO_API_KEY as string | undefined;
 
   useEffect(() => {
     setLiveRoute(routeSummary || null);
@@ -157,14 +158,18 @@ export function DualMapView({
         zoomControl: true,
       });
 
-      // Clean Google-Maps-like ArcGIS World Street Map OR Esri World Imagery Satellite (zero API key required)
+      // Use CARTO Voyager with key when configured, otherwise free ArcGIS World Street Map; Satellite uses Esri World Imagery
       const tileUrl = satellite
         ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        : cartoApiKey
+        ? `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${cartoApiKey}`
         : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
 
       L.tileLayer(tileUrl, {
         attribution: satellite
           ? "&copy; Esri World Imagery"
+          : cartoApiKey
+          ? "&copy; OpenStreetMap &copy; CARTO"
           : "&copy; Esri World Street Map",
         maxZoom: 19,
       }).addTo(map);
@@ -281,6 +286,7 @@ export function DualMapView({
     selectedDestination,
     routeSummary,
     googleApiKey,
+    cartoApiKey,
     satellite,
     onSelectOrg,
   ]);
