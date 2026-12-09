@@ -4,7 +4,6 @@ interface ContactActionsProps {
   phone: string;
   label?: string;
   foodName?: string;
-  pickupOtp?: string;
   compact?: boolean;
 }
 
@@ -12,7 +11,6 @@ export function ContactActions({
   phone,
   label,
   foodName,
-  pickupOtp,
   compact = false,
 }: ContactActionsProps) {
   const cleanPhone = phone.replace(/[^\d+]/g, "");
@@ -20,7 +18,7 @@ export function ContactActions({
   const msgText = encodeURIComponent(
     `Hi${label ? ` ${label}` : ""}, contacting via Anna Sethu regarding "${
       foodName || "surplus food pickup"
-    }"${pickupOtp ? ` (Pickup OTP: ${pickupOtp})` : ""}.`
+    }".`
   );
 
   return (

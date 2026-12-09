@@ -105,8 +105,8 @@ export function VolunteerDashboard({
                       {del.quantity_claimed} portions
                     </p>
                   </div>
-                  <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-xs font-bold text-white">
-                    {del.pickup_otp}
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold uppercase text-emerald-700">
+                    {del.status}
                   </span>
                 </div>
 
@@ -118,7 +118,6 @@ export function VolunteerDashboard({
                     phone={del.donor_phone}
                     label={del.donor_name}
                     foodName={del.food_name}
-                    pickupOtp={del.pickup_otp}
                     compact
                   />
                   {del.volunteer_name ? (

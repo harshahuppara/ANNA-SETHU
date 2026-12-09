@@ -68,6 +68,7 @@ class Organization(BaseModel):
     latitude: float
     longitude: float
     contact_phone: str
+    email: Optional[str] = None
     avatar_url: Optional[str] = None
     verified: bool = True
     reliability_score: float = 0.92
@@ -84,6 +85,15 @@ class VerifyOtpRequest(BaseModel):
     otp: str = Field(..., min_length=4, max_length=6)
 
 
+class SendEmailOtpRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=120)
+
+
+class VerifyEmailOtpRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=120)
+    otp: str = Field(..., min_length=4, max_length=6)
+
+
 class RegisterOrgRequest(BaseModel):
     name: str = Field(..., min_length=2)
     role: OrgRole
@@ -93,6 +103,7 @@ class RegisterOrgRequest(BaseModel):
     latitude: float
     longitude: float
     contact_phone: str = Field(..., min_length=8, max_length=16)
+    email: Optional[str] = None
     avatar_url: Optional[str] = None
     pickup_capable: bool = True
 

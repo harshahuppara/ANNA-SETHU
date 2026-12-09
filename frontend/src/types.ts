@@ -40,6 +40,7 @@ export interface Organization {
   latitude: number;
   longitude: number;
   contact_phone: string;
+  email?: string | null;
   avatar_url?: string | null;
   verified: boolean;
   reliability_score: number;

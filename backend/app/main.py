@@ -1,10 +1,17 @@
 import random
+import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import CORS_ORIGINS
+from app.config import (
+    BREVO_SENDER_EMAIL,
+    BREVO_SMTP_KEY,
+    BREVO_SMTP_LOGIN,
+    CORS_ORIGINS,
+)
 from app.models import (
     AiAssistRequest,
     AiAssistResponse,
@@ -25,7 +32,9 @@ from app.models import (
     RegisterOrgRequest,
     SafetyReviewRequest,
     SafetyStatus,
+    SendEmailOtpRequest,
     SendOtpRequest,
+    VerifyEmailOtpRequest,
     VerifyOtpRequest,
     VerifyPickupOtpRequest,
 )
@@ -53,7 +62,7 @@ app.add_middleware(
 def health_check():
     return {
         "status": "ok",
-        "mode": "supabase_postgres" if store.supabase_connected else "mysuru_demo_store",
+        "mode": "supabase_postgres" if store.supabase_connected else "in_memory_store",
         "supabase_connected": store.supabase_connected,
     }
 
@@ -88,6 +97,64 @@ def verify_demo_otp(payload: VerifyOtpRequest):
     return {"verified": True, "phone": payload.phone}
 
 
+# --- Email OTP Verification (Brevo SMTP) ---
+@app.post("/auth/send-email-otp")
+def send_email_otp(payload: SendEmailOtpRequest):
+    email_addr = payload.email.strip().lower()
+    code = f"{random.randint(100000, 999999)}"
+    store.otp_codes[email_addr] = {
+        "otp": code,
+        "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
+    }
+
+    if not (BREVO_SMTP_KEY and BREVO_SENDER_EMAIL):
+        raise HTTPException(
+            status_code=500,
+            detail="Brevo SMTP is not configured on the server.",
+        )
+
+    msg = EmailMessage()
+    msg["Subject"] = f"Anna Sethu Verification Code: {code}"
+    msg["From"] = f"Anna Sethu <{BREVO_SENDER_EMAIL}>"
+    msg["To"] = email_addr
+    msg.set_content(
+        f"Hello,\n\nYour Anna Sethu verification OTP is: {code}\n\n"
+        "This code expires in 10 minutes.\n\nThank you,\nAnna Sethu Team"
+    )
+
+    try:
+        with smtplib.SMTP("smtp-relay.brevo.com", 587, timeout=12) as server:
+            server.starttls()
+            server.login(BREVO_SMTP_LOGIN or BREVO_SENDER_EMAIL, BREVO_SMTP_KEY)
+            server.send_message(msg)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not send email via Brevo SMTP: {exc}",
+        )
+
+    return {
+        "sent": True,
+        "email": email_addr,
+        "message": f"6-digit OTP sent to {email_addr}",
+    }
+
+
+@app.post("/auth/verify-email-otp")
+def verify_email_otp(payload: VerifyEmailOtpRequest):
+    email_addr = payload.email.strip().lower()
+    record = store.otp_codes.get(email_addr)
+    if not record:
+        raise HTTPException(status_code=400, detail="No OTP requested for this email")
+    if datetime.now(timezone.utc) > record["expires_at"]:
+        raise HTTPException(status_code=400, detail="OTP expired. Please request a new one.")
+    if record["otp"] != payload.otp.strip():
+        raise HTTPException(status_code=400, detail="Invalid OTP code")
+
+    store.verified_phones.add(email_addr)
+    return {"verified": True, "email": email_addr}
+
+
 # --- Organizations ---
 @app.get("/organizations", response_model=list[Organization])
 def list_organizations(role: OrgRole | None = None):
@@ -100,14 +167,19 @@ def list_organizations(role: OrgRole | None = None):
 @app.post("/organizations/register", response_model=Organization)
 def register_organization(payload: RegisterOrgRequest):
     norm_phone = "".join(ch for ch in payload.contact_phone if ch.isdigit())
+    norm_email = (payload.email or "").strip().lower()
     for existing in store.organizations.values():
         existing_phone = "".join(ch for ch in existing.contact_phone if ch.isdigit())
+        existing_email = (existing.email or "").strip().lower()
         if existing.role == payload.role and (
             existing_phone == norm_phone
+            or (norm_email and existing_email == norm_email)
             or existing.name.strip().lower() == payload.name.strip().lower()
         ):
             if payload.address.strip():
                 existing.address = payload.address.strip()
+            if norm_email:
+                existing.email = norm_email
             if payload.avatar_url:
                 existing.avatar_url = payload.avatar_url
             store.sync_org(existing)
@@ -124,6 +196,7 @@ def register_organization(payload: RegisterOrgRequest):
         latitude=payload.latitude,
         longitude=payload.longitude,
         contact_phone=payload.contact_phone,
+        email=norm_email or None,
         avatar_url=payload.avatar_url,
         verified=True,
         reliability_score=0.90,

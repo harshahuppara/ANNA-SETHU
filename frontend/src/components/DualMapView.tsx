@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import { MapPin, Navigation } from "lucide-react";
+import { ExternalLink, Layers, MapPin, Navigation } from "lucide-react";
 import type { Organization } from "../types";
+import { estimateRoadRoute } from "../utils/geo";
 
 interface RoutePoint {
   lat: number;
@@ -46,12 +47,23 @@ export function DualMapView({
   selectedDestination,
   routeSummary,
   onSelectOrg,
-  heightClass = "h-[380px]",
+  heightClass = "h-[400px]",
 }: DualMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletMapRef = useRef<L.Map | null>(null);
-  const [mapMode, setMapMode] = useState<"google" | "osm">("osm");
+  const [mapMode, setMapMode] = useState<"google" | "voyager">("voyager");
+  const [satellite, setSatellite] = useState(false);
+  const [liveRoute, setLiveRoute] = useState<{
+    distanceKm: number;
+    travelMins: number;
+    fuelCostInr: number;
+  } | null>(routeSummary || null);
+
   const googleApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+
+  useEffect(() => {
+    setLiveRoute(routeSummary || null);
+  }, [routeSummary]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,6 +90,7 @@ export function DualMapView({
         const gmap = new window.google.maps.Map(containerRef.current, {
           center,
           zoom: 12,
+          mapTypeId: satellite ? "hybrid" : "roadmap",
           mapTypeControl: true,
           streetViewControl: false,
         });
@@ -113,9 +126,9 @@ export function DualMapView({
               { lat: selectedDestination.lat, lng: selectedDestination.lng },
             ],
             geodesic: true,
-            strokeColor: "#10b981",
-            strokeOpacity: 0.9,
-            strokeWeight: 4,
+            strokeColor: "#1a73e8",
+            strokeOpacity: 0.95,
+            strokeWeight: 5,
             map: gmap,
           });
         }
@@ -127,7 +140,7 @@ export function DualMapView({
       }
     };
 
-    const initLeaflet = () => {
+    const initGoogleStyledLeaflet = async () => {
       if (!containerRef.current) return;
       if (leafletMapRef.current) {
         leafletMapRef.current.remove();
@@ -144,24 +157,35 @@ export function DualMapView({
         zoomControl: true,
       });
 
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
+      // Google-Maps-like CartoDB Voyager street tiles OR Esri Satellite view
+      const tileUrl = satellite
+        ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+
+      L.tileLayer(tileUrl, {
+        attribution: satellite
+          ? "&copy; Esri World Imagery"
+          : "&copy; OpenStreetMap &copy; CARTO",
         maxZoom: 19,
       }).addTo(map);
 
+      // Plot all organizations with crisp Google-style pin badges
       organizations.forEach((org) => {
         const isDonor = org.role === "donor";
-        const marker = L.circleMarker([org.latitude, org.longitude], {
-          radius: 9,
-          fillColor: isDonor ? "#059669" : "#2563eb",
-          color: "#ffffff",
-          weight: 2.5,
-          opacity: 1,
-          fillOpacity: 0.95,
-        }).addTo(map);
+        const icon = L.divIcon({
+          className: "custom-map-pin",
+          html: `<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${
+            isDonor ? "#059669" : "#1a73e8"
+          };color:#ffffff;font-weight:800;font-size:11px;border:2.5px solid #ffffff;box-shadow:0 3px 8px rgba(0,0,0,0.3);">${
+            isDonor ? "D" : "R"
+          }</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        });
 
+        const marker = L.marker([org.latitude, org.longitude], { icon }).addTo(map);
         marker.bindPopup(
-          `<div style="min-width:160px">
+          `<div style="min-width:170px">
             <div style="font-weight:700;font-size:13px;color:#0f172a">${org.name}</div>
             <div style="font-size:11px;color:#475569;margin-top:2px">${org.org_type.toUpperCase()} • ${org.address}, ${org.city}</div>
             <div style="font-size:11px;color:#059669;margin-top:4px;font-weight:600">${org.contact_phone}</div>
@@ -170,25 +194,77 @@ export function DualMapView({
         marker.on("click", () => onSelectOrg?.(org));
       });
 
+      // Draw actual shortest road route via OSRM (with fallback to geodesic line)
       if (selectedOrigin && selectedDestination) {
-        const line = L.polyline(
-          [
-            [selectedOrigin.lat, selectedOrigin.lng],
-            [selectedDestination.lat, selectedDestination.lng],
-          ],
-          { color: "#10b981", weight: 4, dashArray: "8 6" }
-        ).addTo(map);
-        map.fitBounds(line.getBounds().pad(0.35));
+        let coords: [number, number][] = [
+          [selectedOrigin.lat, selectedOrigin.lng],
+          [selectedDestination.lat, selectedDestination.lng],
+        ];
+        let computed =
+          routeSummary ||
+          estimateRoadRoute(
+            selectedOrigin.lat,
+            selectedOrigin.lng,
+            selectedDestination.lat,
+            selectedDestination.lng
+          );
+
+        try {
+          const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${selectedOrigin.lng},${selectedOrigin.lat};${selectedDestination.lng},${selectedDestination.lat}?overview=full&geometries=geojson`;
+          const resp = await fetch(osrmUrl);
+          if (resp.ok && !cancelled) {
+            const data = await resp.json();
+            const route = data?.routes?.[0];
+            if (route?.geometry?.coordinates?.length) {
+              coords = route.geometry.coordinates.map(
+                ([lng, lat]: [number, number]) => [lat, lng] as [number, number]
+              );
+              const km = Number((route.distance / 1000).toFixed(2));
+              const mins = Math.max(2, Math.round(route.duration / 60));
+              const fuel = Number(((km / 14.0) * 102.0).toFixed(1));
+              computed = { distanceKm: km, travelMins: mins, fuelCostInr: fuel };
+            }
+          }
+        } catch {
+          // Keep estimated fallback route if OSRM is unreachable
+        }
+
+        if (cancelled) return;
+        setLiveRoute(computed);
+
+        // White outer casing + Google-blue route line
+        L.polyline(coords, {
+          color: "#ffffff",
+          weight: 8,
+          opacity: 0.9,
+        }).addTo(map);
+        const routeLine = L.polyline(coords, {
+          color: "#1a73e8",
+          weight: 5,
+          opacity: 0.95,
+        }).addTo(map);
+
+        // Floating shortest-distance label right at the route midpoint
+        const midPoint = coords[Math.floor(coords.length / 2)];
+        const distBadge = L.divIcon({
+          className: "route-distance-pill",
+          html: `<div style="white-space:nowrap;background:#0f172a;color:#ffffff;padding:4px 10px;border-radius:9999px;font-size:11px;font-weight:700;border:2px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.28);">Shortest: ${computed.distanceKm} km • ${computed.travelMins} min</div>`,
+          iconSize: [155, 26],
+          iconAnchor: [77, 13],
+        });
+        L.marker(midPoint, { icon: distBadge, interactive: false }).addTo(map);
+
+        map.fitBounds(routeLine.getBounds().pad(0.28));
       }
 
       leafletMapRef.current = map;
-      setMapMode("osm");
+      setMapMode("voyager");
     };
 
     (async () => {
       const ok = await initGoogle();
       if (!ok && !cancelled) {
-        initLeaflet();
+        await initGoogleStyledLeaflet();
       }
     })();
 
@@ -199,45 +275,85 @@ export function DualMapView({
         leafletMapRef.current = null;
       }
     };
-  }, [organizations, selectedOrigin, selectedDestination, googleApiKey, onSelectOrg]);
+  }, [
+    organizations,
+    selectedOrigin,
+    selectedDestination,
+    routeSummary,
+    googleApiKey,
+    satellite,
+    onSelectOrg,
+  ]);
+
+  const gmapsDirectionsUrl =
+    selectedOrigin && selectedDestination
+      ? `https://www.google.com/maps/dir/?api=1&origin=${selectedOrigin.lat},${selectedOrigin.lng}&destination=${selectedDestination.lat},${selectedDestination.lng}&travelmode=driving`
+      : null;
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
         <div className="flex items-center gap-3 text-xs font-medium text-slate-600">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> Donors (Hotels/Bakeries)
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-[9px] font-bold text-white">
+              D
+            </span>
+            Donor
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> Recipients (Orphanages/NGOs)
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[9px] font-bold text-white">
+              R
+            </span>
+            Recipient
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-          <MapPin className="h-3 w-3 text-emerald-600" />
-          {mapMode === "google"
-            ? "Google Maps (India)"
-            : "OpenStreetMap India (No API Key Fallback)"}
-        </span>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSatellite((s) => !s)}
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            <Layers className="h-3 w-3 text-blue-600" />
+            {satellite ? "Street Map" : "Satellite"}
+          </button>
+          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
+            <MapPin className="h-3 w-3" />
+            {mapMode === "google" ? "Google Maps" : "India Street Map"}
+          </span>
+        </div>
       </div>
 
       <div ref={containerRef} className={`w-full ${heightClass}`} />
 
-      {routeSummary && selectedOrigin && selectedDestination && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-100 bg-emerald-50/80 px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2 font-semibold text-emerald-900">
-            <Navigation className="h-4 w-4 text-emerald-600" />
+      {liveRoute && selectedOrigin && selectedDestination && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-blue-100 bg-blue-50/70 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-slate-900">
+            <Navigation className="h-4 w-4 text-blue-600" />
             <span>
               {selectedOrigin.label} → {selectedDestination.label}
             </span>
           </div>
-          <div className="flex items-center gap-3 font-medium text-emerald-800">
-            <span>~{routeSummary.distanceKm} km (approx. road)</span>
+          <div className="flex flex-wrap items-center gap-2.5 font-medium text-slate-700">
+            <span className="rounded-md bg-blue-600 px-2 py-0.5 font-bold text-white">
+              Shortest: {liveRoute.distanceKm} km
+            </span>
             <span>•</span>
-            <span>~{routeSummary.travelMins} mins</span>
+            <span>{liveRoute.travelMins} mins</span>
             <span>•</span>
             <span className="rounded-md bg-white px-2 py-0.5 font-bold text-emerald-700 shadow-sm">
-              Est. Fuel: ₹{routeSummary.fuelCostInr}
+              Est. Fuel: ₹{liveRoute.fuelCostInr}
             </span>
+            {gmapsDirectionsUrl && (
+              <a
+                href={gmapsDirectionsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-0.5 font-semibold text-white hover:bg-slate-800"
+              >
+                Google Maps <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
           </div>
         </div>
       )}

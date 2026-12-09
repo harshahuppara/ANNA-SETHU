@@ -6,11 +6,12 @@ import {
   History,
   ImagePlus,
   IndianRupee,
-  KeyRound,
+  Plus,
   PlusCircle,
   Sparkles,
   Tag,
   Trash2,
+  User,
   Users,
 } from "lucide-react";
 import { api } from "../api";
@@ -27,6 +28,7 @@ import { ContactActions } from "./ContactActions";
 import { DualMapView } from "./DualMapView";
 import { formatPrepAgo } from "./FoodDetailModal";
 import { VegBadge } from "./VegBadge";
+import { estimateRoadRoute } from "../utils/geo";
 
 interface DonorDashboardProps {
   donors: Organization[];
@@ -62,38 +64,121 @@ export function DonorDashboard({
 }: DonorDashboardProps) {
   const [activeTab, setActiveTab] = useState<"workspace" | "history">("workspace");
   const [showForm, setShowForm] = useState(true);
-  const [foodName, setFoodName] = useState("");
-  const [category, setCategory] = useState<FoodCategory>("cooked_veg");
-  const [quantity, setQuantity] = useState(40);
-  const [hoursSincePrep, setHoursSincePrep] = useState(1);
-  const [hoursValid, setHoursValid] = useState(4);
+  const [foodRows, setFoodRows] = useState<
+    {
+      foodName: string;
+      category: FoodCategory;
+      quantity: number;
+      hoursSincePrep: number;
+      hoursValid: number;
+      isDiscountedSale: boolean;
+      priceInr: number;
+    }[]
+  >([
+    {
+      foodName: "",
+      category: "cooked_veg",
+      quantity: 40,
+      hoursSincePrep: 1,
+      hoursValid: 4,
+      isDiscountedSale: false,
+      priceInr: 25,
+    },
+  ]);
   const [storage, setStorage] = useState("Keep covered above 65°C in clean containers");
   const [allergens, setAllergens] = useState("Pure Veg (May contain Dairy)");
   const [imageUrl, setImageUrl] = useState("");
   const [imageName, setImageName] = useState("");
-  const [isDiscountedSale, setIsDiscountedSale] = useState(false);
-  const [priceInr, setPriceInr] = useState(25);
   const [aiHint, setAiHint] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const [selectedDonation, setSelectedDonation] = useState<Donation | null>(null);
   const [matches, setMatches] = useState<MatchRecommendation[]>([]);
   const [selectedMatch, setSelectedMatch] = useState<MatchRecommendation | null>(null);
-  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
 
   const myDonations = donations.filter((d) => !activeDonor || d.donor_id === activeDonor.id);
   const myDeliveries = deliveries.filter((d) => !activeDonor || d.donor_id === activeDonor.id);
 
+  // Find nearest recipient so the map always shows a shortest-route preview
+  const nearestRecipient =
+    activeDonor && allOrgs.some((o) => o.role === "recipient")
+      ? [...allOrgs.filter((o) => o.role === "recipient")].sort(
+          (a, b) =>
+            estimateRoadRoute(activeDonor.latitude, activeDonor.longitude, a.latitude, a.longitude)
+              .distanceKm -
+            estimateRoadRoute(activeDonor.latitude, activeDonor.longitude, b.latitude, b.longitude)
+              .distanceKm
+        )[0]
+      : null;
+
+  const mapDest = selectedMatch
+    ? {
+        lat: selectedMatch.recipient_lat,
+        lng: selectedMatch.recipient_lng,
+        label: selectedMatch.recipient_name,
+      }
+    : nearestRecipient
+    ? {
+        lat: nearestRecipient.latitude,
+        lng: nearestRecipient.longitude,
+        label: nearestRecipient.name,
+      }
+    : null;
+
+  const mapRouteSummary = selectedMatch
+    ? {
+        distanceKm: selectedMatch.est_road_distance_km,
+        travelMins: selectedMatch.est_travel_minutes,
+        fuelCostInr: selectedMatch.est_fuel_cost_inr,
+      }
+    : activeDonor && nearestRecipient
+    ? estimateRoadRoute(
+        activeDonor.latitude,
+        activeDonor.longitude,
+        nearestRecipient.latitude,
+        nearestRecipient.longitude
+      )
+    : null;
+
+  const updateRow = (
+    idx: number,
+    patch: Partial<(typeof foodRows)[number]>
+  ) => {
+    setFoodRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  };
+
+  const addFoodRow = () => {
+    setFoodRows((prev) => [
+      ...prev,
+      {
+        foodName: "",
+        category: "cooked_veg",
+        quantity: 25,
+        hoursSincePrep: 1,
+        hoursValid: 4,
+        isDiscountedSale: false,
+        priceInr: 20,
+      },
+    ]);
+  };
+
+  const removeFoodRow = (idx: number) => {
+    if (foodRows.length <= 1) return;
+    setFoodRows((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleAiAssist = async (imgBase64?: string, imgName?: string) => {
     try {
       const res = await api.aiAssistDonation(
-        aiHint || foodName || "veg meal trays",
+        aiHint || foodRows[0]?.foodName || "veg meal trays",
         imgName || imageName || undefined,
         imgBase64 || (imageUrl.startsWith("data:") ? imageUrl : undefined)
       );
-      setFoodName(res.suggested_food_name);
-      setCategory(res.suggested_category);
-      setQuantity(res.suggested_portions);
+      updateRow(0, {
+        foodName: res.suggested_food_name,
+        category: res.suggested_category,
+        quantity: res.suggested_portions,
+      });
       setStorage(res.suggested_storage);
       setAllergens(res.suggested_allergens || "Check with kitchen");
       onToast(`Smart Scanner (${res.source}) filled food details!`);
@@ -118,27 +203,44 @@ export function DonorDashboard({
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeDonor) return;
+    const validRows = foodRows.filter((r) => r.foodName.trim().length > 0);
+    if (validRows.length === 0) {
+      onToast("Please enter at least one food item in the list.");
+      return;
+    }
     setSubmitting(true);
     try {
-      const deadline = new Date(Date.now() + hoursValid * 3600 * 1000).toISOString();
-      await api.createDonation({
-        donor_id: activeDonor.id,
-        food_name: foodName,
-        category,
-        total_quantity: Number(quantity),
-        hours_since_prep: Number(hoursSincePrep),
-        pickup_deadline: deadline,
-        storage_instructions: storage,
-        image_url: imageUrl || undefined,
-        contact_phone: activeDonor.contact_phone,
-        is_discounted_sale: isDiscountedSale,
-        price_inr: isDiscountedSale ? Number(priceInr) : 0,
-        allergens,
-      });
-      onToast("Food uploaded! Now visible on Home Page & Recipient Board.");
-      setFoodName("");
+      for (const row of validRows) {
+        const deadline = new Date(Date.now() + row.hoursValid * 3600 * 1000).toISOString();
+        await api.createDonation({
+          donor_id: activeDonor.id,
+          food_name: row.foodName.trim(),
+          category: row.category,
+          total_quantity: Number(row.quantity),
+          hours_since_prep: Number(row.hoursSincePrep),
+          pickup_deadline: deadline,
+          storage_instructions: storage,
+          image_url: imageUrl || undefined,
+          contact_phone: activeDonor.contact_phone,
+          is_discounted_sale: row.isDiscountedSale,
+          price_inr: row.isDiscountedSale ? Number(row.priceInr) : 0,
+          allergens,
+        });
+      }
+      onToast(`${validRows.length} food item(s) published! Now live on Home Page & Recipient Board.`);
+      setFoodRows([
+        {
+          foodName: "",
+          category: "cooked_veg",
+          quantity: 40,
+          hoursSincePrep: 1,
+          hoursValid: 4,
+          isDiscountedSale: false,
+          priceInr: 25,
+        },
+      ]);
       setImageUrl("");
-      setIsDiscountedSale(false);
+      setImageName("");
       setShowForm(false);
       await onRefresh();
     } catch (err: unknown) {
@@ -160,14 +262,13 @@ export function DonorDashboard({
     }
   };
 
-  const handleVerifyPickup = async (deliveryId: string) => {
-    const code = otpInputs[deliveryId] || "";
+  const handleVerifyPickup = async (deliveryId: string, code: string) => {
     try {
       await api.verifyPickupOtp(deliveryId, code);
-      onToast("Pickup OTP verified! Food is in transit.");
+      onToast("Pickup confirmed! Food is in transit.");
       await onRefresh();
     } catch (err: unknown) {
-      onToast(err instanceof Error ? err.message : "Invalid OTP");
+      onToast(err instanceof Error ? err.message : "Could not confirm pickup");
     }
   };
 
@@ -179,17 +280,20 @@ export function DonorDashboard({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header with Larger Profile Space (No Demo Photo) */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-3.5">
-          <img
-            src={
-              activeDonor?.avatar_url ||
-              "https://images.unsplash.com/photo-1577219491135-ce391730fb2c?w=200&auto=format&fit=crop"
-            }
-            alt={activeDonor?.name || "Donor Profile"}
-            className="h-14 w-14 shrink-0 rounded-full object-cover border-2 border-emerald-500 shadow-sm"
-          />
+        <div className="flex items-center gap-4">
+          {activeDonor?.avatar_url ? (
+            <img
+              src={activeDonor.avatar_url}
+              alt={activeDonor.name}
+              className="h-20 w-20 shrink-0 rounded-full object-cover border-2 border-emerald-500 shadow-sm"
+            />
+          ) : (
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-emerald-300 bg-emerald-50 text-emerald-700">
+              <User className="h-9 w-9" />
+            </div>
+          )}
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
               Food Donor Workspace
@@ -342,7 +446,7 @@ export function DonorDashboard({
                       <p className="font-bold text-slate-900">{del.food_name}</p>
                       <p className="text-slate-600">
                         Taken by: <strong>{del.recipient_name}</strong> • {del.quantity_claimed}{" "}
-                        portions • OTP: <span className="font-mono">{del.pickup_otp}</span>
+                        portions
                       </p>
                     </div>
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold uppercase text-slate-700">
@@ -384,83 +488,144 @@ export function DonorDashboard({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Food Name
-              </label>
-              <input
-                required
-                value={foodName}
-                onChange={(e) => setFoodName(e.target.value)}
-                placeholder="e.g., Vegetarian Pulao & Raita Trays"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
+          {/* Multi-Row Food List / Table */}
+          <div className="overflow-x-auto rounded-2xl border border-slate-200">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-3 py-2.5 font-bold">Food Item Name</th>
+                  <th className="px-3 py-2.5 font-bold">Category</th>
+                  <th className="px-3 py-2.5 font-bold">Portions</th>
+                  <th className="px-3 py-2.5 font-bold">Prep (Hrs Ago)</th>
+                  <th className="px-3 py-2.5 font-bold">Deadline (Hrs)</th>
+                  <th className="px-3 py-2.5 font-bold">Free / Low Price</th>
+                  <th className="px-3 py-2.5 font-bold text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {foodRows.map((row, idx) => (
+                  <tr key={idx}>
+                    <td className="p-2 min-w-[190px]">
+                      <input
+                        required
+                        value={row.foodName}
+                        onChange={(e) => updateRow(idx, { foodName: e.target.value })}
+                        placeholder="e.g., Veg Pulao & Dal"
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
+                      />
+                    </td>
+                    <td className="p-2">
+                      <select
+                        value={row.category}
+                        onChange={(e) =>
+                          updateRow(idx, { category: e.target.value as FoodCategory })
+                        }
+                        className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
+                      >
+                        <option value="cooked_veg">Cooked Veg</option>
+                        <option value="cooked_nonveg">Cooked Non-Veg</option>
+                        <option value="bakery">Bakery</option>
+                        <option value="packaged">Packaged</option>
+                        <option value="raw">Raw Produce</option>
+                      </select>
+                    </td>
+                    <td className="p-2 w-20">
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        value={row.quantity}
+                        onChange={(e) => updateRow(idx, { quantity: Number(e.target.value) })}
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                      />
+                    </td>
+                    <td className="p-2 w-24">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={48}
+                        required
+                        value={row.hoursSincePrep}
+                        onChange={(e) =>
+                          updateRow(idx, { hoursSincePrep: Number(e.target.value) })
+                        }
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                      />
+                    </td>
+                    <td className="p-2 w-24">
+                      <input
+                        type="number"
+                        min={1}
+                        max={48}
+                        required
+                        value={row.hoursValid}
+                        onChange={(e) => updateRow(idx, { hoursValid: Number(e.target.value) })}
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                      />
+                    </td>
+                    <td className="p-2 min-w-[175px]">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRow(idx, { isDiscountedSale: !row.isDiscountedSale })
+                          }
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                            row.isDiscountedSale
+                              ? "bg-amber-500 text-white"
+                              : "bg-emerald-600 text-white"
+                          }`}
+                        >
+                          <Tag className="h-3 w-3" />
+                          {row.isDiscountedSale ? "Low Price" : "FREE"}
+                        </button>
+                        {row.isDiscountedSale && (
+                          <div className="flex items-center gap-0.5">
+                            <IndianRupee className="h-3 w-3 text-amber-700" />
+                            <input
+                              type="number"
+                              min={1}
+                              value={row.priceInr}
+                              onChange={(e) =>
+                                updateRow(idx, { priceInr: Number(e.target.value) })
+                              }
+                              className="w-14 rounded-lg border border-amber-300 px-1.5 py-1 text-xs font-bold"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => removeFoodRow(idx)}
+                        disabled={foodRows.length <= 1}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
+                        title="Remove row"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
+          <div className="flex justify-start">
+            <button
+              type="button"
+              onClick={addFoodRow}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/60 px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              <Plus className="h-4 w-4" />
+              Add Another Food Item Row
+            </button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Category
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as FoodCategory)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="cooked_veg">Cooked Veg</option>
-                <option value="cooked_nonveg">Cooked Non-Veg</option>
-                <option value="bakery">Bakery</option>
-                <option value="packaged">Packaged</option>
-                <option value="raw">Raw Produce</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Portions / Quantity
-              </label>
-              <input
-                type="number"
-                min={1}
-                required
-                value={quantity}
-                onChange={(e) => setQuantity(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Time Since Preparation (Hours ago)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min={0}
-                max={48}
-                required
-                value={hoursSincePrep}
-                onChange={(e) => setHoursSincePrep(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Pickup Deadline (Hours from now)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={48}
-                required
-                value={hoursValid}
-                onChange={(e) => setHoursValid(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Storage Instructions
               </label>
@@ -472,7 +637,7 @@ export function DonorDashboard({
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Dietary / Allergen Info
               </label>
@@ -483,83 +648,54 @@ export function DonorDashboard({
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
               />
             </div>
+          </div>
 
-            {/* Image Upload + Smart Camera Scan */}
-            <div className="sm:col-span-2">
-              <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                <ImagePlus className="h-3.5 w-3.5 text-emerald-600" />
-                Upload Leftover Food Photo
-              </label>
-              <div className="flex flex-wrap items-center gap-3">
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageFile}
-                  className="text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-emerald-700 hover:file:bg-emerald-100"
-                />
-                {imageUrl && (
-                  <>
-                    <img
-                      src={imageUrl}
-                      alt="Preview"
-                      className="h-12 w-12 rounded-xl object-cover border border-emerald-200"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleAiAssist(imageUrl, imageName)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                    >
-                      <Camera className="h-3.5 w-3.5" />
-                      Scan Photo
-                    </button>
-                  </>
+          {/* Larger Upload Image Section */}
+          <div className="rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 p-6">
+            <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+              <div className="flex items-center gap-4">
+                {imageUrl ? (
+                  <img
+                    src={imageUrl}
+                    alt="Uploaded food preview"
+                    className="h-24 w-24 shrink-0 rounded-2xl object-cover border-2 border-emerald-500 shadow-md"
+                  />
+                ) : (
+                  <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-white border border-emerald-200 text-emerald-600 shadow-sm">
+                    <ImagePlus className="h-10 w-10" />
+                  </div>
                 )}
-              </div>
-            </div>
-
-            {/* Half / Low Price Toggle */}
-            <div className="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Tag className="h-4 w-4 text-amber-600" />
-                  <div>
-                    <p className="text-xs font-bold text-slate-800">
-                      Sell at Half / Low Price?
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Enable to set a low/half price per portion instead of free donation.
-                    </p>
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-slate-900">
+                    Upload Leftover Food Photo
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Recipients will see this photo on the Home Page &amp; Recipient Board.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm">
+                      <ImagePlus className="h-4 w-4" />
+                      {imageUrl ? "Change Food Photo" : "Choose Food Photo"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageFile}
+                        className="hidden"
+                      />
+                    </label>
+                    {imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => handleAiAssist(imageUrl, imageName)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                      >
+                        <Camera className="h-4 w-4" />
+                        Scan Photo with AI
+                      </button>
+                    )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsDiscountedSale((v) => !v)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                    isDiscountedSale
-                      ? "bg-amber-500 text-white shadow-sm"
-                      : "bg-emerald-600 text-white"
-                  }`}
-                >
-                  {isDiscountedSale ? "Low Price Enabled" : "FREE Donation (Click to Sell)"}
-                </button>
               </div>
-
-              {isDiscountedSale && (
-                <div className="mt-3 flex items-center gap-2">
-                  <IndianRupee className="h-4 w-4 text-amber-600" />
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    value={priceInr}
-                    onChange={(e) => setPriceInr(Number(e.target.value))}
-                    className="w-36 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-900 focus:outline-none"
-                  />
-                  <span className="text-xs font-medium text-slate-600">
-                    ₹ per portion (decided by you)
-                  </span>
-                </div>
-              )}
             </div>
           </div>
 
@@ -567,9 +703,9 @@ export function DonorDashboard({
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
             >
-              {submitting ? "Uploading..." : "Publish Surplus Food"}
+              {submitting ? "Publishing..." : `Publish Food List (${foodRows.length})`}
             </button>
           </div>
         </form>
@@ -663,9 +799,9 @@ export function DonorDashboard({
             ))
           )}
 
-          {/* Incoming Pickups & OTP Verification */}
+          {/* Incoming Pickups & Handover */}
           <h3 className="pt-2 text-sm font-bold uppercase tracking-wider text-slate-500">
-            Scheduled Pickups & Handover OTP ({myDeliveries.length})
+            Scheduled Pickups &amp; Handovers ({myDeliveries.length})
           </h3>
           {myDeliveries.map((del) => (
             <div
@@ -689,27 +825,15 @@ export function DonorDashboard({
                   phone={del.recipient_phone}
                   label={del.recipient_name}
                   foodName={del.food_name}
-                  pickupOtp={del.pickup_otp}
                 />
 
                 {del.status === "reserved" && (
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="h-4 w-4 text-emerald-600" />
-                    <input
-                      placeholder={del.pickup_otp}
-                      value={otpInputs[del.id] || ""}
-                      onChange={(e) =>
-                        setOtpInputs((prev) => ({ ...prev, [del.id]: e.target.value }))
-                      }
-                      className="w-24 rounded-lg border border-slate-200 px-2 py-1 text-xs font-mono uppercase"
-                    />
-                    <button
-                      onClick={() => handleVerifyPickup(del.id)}
-                      className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
-                    >
-                      Verify Pickup
-                    </button>
-                  </div>
+                  <button
+                    onClick={() => handleVerifyPickup(del.id, del.pickup_otp)}
+                    className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Mark Picked Up
+                  </button>
                 )}
               </div>
             </div>
@@ -729,24 +853,8 @@ export function DonorDashboard({
                   }
                 : null
             }
-            selectedDestination={
-              selectedMatch
-                ? {
-                    lat: selectedMatch.recipient_lat,
-                    lng: selectedMatch.recipient_lng,
-                    label: selectedMatch.recipient_name,
-                  }
-                : null
-            }
-            routeSummary={
-              selectedMatch
-                ? {
-                    distanceKm: selectedMatch.est_road_distance_km,
-                    travelMins: selectedMatch.est_travel_minutes,
-                    fuelCostInr: selectedMatch.est_fuel_cost_inr,
-                  }
-                : null
-            }
+            selectedDestination={mapDest}
+            routeSummary={mapRouteSummary}
           />
 
           {selectedDonation && (

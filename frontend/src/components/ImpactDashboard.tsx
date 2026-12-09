@@ -82,7 +82,7 @@ export function ImpactDashboard({ impact }: ImpactDashboardProps) {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="mb-4 text-sm font-bold text-slate-900">
-            Weekly Listed vs Delivered Portions (Demo Trend)
+            Weekly Listed vs Delivered Portions
           </h3>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Building2, MapPin, Phone, ShieldCheck, X } from "lucide-react";
 import { api } from "../api";
 import type { Organization, OrgRole } from "../types";
+import { geocodeIndianAddress } from "../utils/geo";
 
 interface OtpRegisterModalProps {
   open: boolean;
@@ -9,15 +10,6 @@ interface OtpRegisterModalProps {
   onRegistered: (org: Organization) => void;
   onToast: (msg: string) => void;
 }
-
-const PRESET_CITIES: Record<string, { lat: number; lng: number }> = {
-  Mysuru: { lat: 12.2958, lng: 76.6394 },
-  Bengaluru: { lat: 12.9716, lng: 77.5946 },
-  Mandya: { lat: 12.5218, lng: 76.8951 },
-  Hassan: { lat: 13.0033, lng: 76.1004 },
-  Mumbai: { lat: 19.076, lng: 72.8777 },
-  Delhi: { lat: 28.6139, lng: 77.209 },
-};
 
 export function OtpRegisterModal({
   open,
@@ -28,7 +20,7 @@ export function OtpRegisterModal({
   const [name, setName] = useState("");
   const [role, setRole] = useState<OrgRole>("donor");
   const [orgType, setOrgType] = useState("hotel");
-  const [city, setCity] = useState("Mysuru");
+  const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("+91");
   const [pickupCapable, setPickupCapable] = useState(true);
@@ -40,18 +32,15 @@ export function OtpRegisterModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const base = PRESET_CITIES[city] || PRESET_CITIES.Mysuru;
-    const lat = Number((base.lat + (Math.random() - 0.5) * 0.03).toFixed(4));
-    const lng = Number((base.lng + (Math.random() - 0.5) * 0.03).toFixed(4));
-
     setLoading(true);
+    const { lat, lng } = await geocodeIndianAddress(city, address);
     try {
       const created = await api.registerOrganization({
         name: name.trim(),
         role,
         org_type: orgType,
-        address: address.trim() || `${city} Central`,
-        city,
+        address: address.trim(),
+        city: city.trim(),
         latitude: lat,
         longitude: lng,
         contact_phone: phone.trim(),
@@ -69,7 +58,7 @@ export function OtpRegisterModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+      <div className="w-full max-w-xl rounded-2xl bg-white p-7 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Building2 className="h-5 w-5 text-emerald-600" />
@@ -146,7 +135,7 @@ export function OtpRegisterModal({
             </label>
             <input
               required
-              placeholder="e.g., Palace View Hotel or Sneha Orphanage"
+              placeholder="Enter organization name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
@@ -156,19 +145,15 @@ export function OtpRegisterModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">
-                City (India)
+                City / Town
               </label>
-              <select
+              <input
+                required
+                placeholder="Enter your city"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              >
-                {Object.keys(PRESET_CITIES).map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">
@@ -195,7 +180,7 @@ export function OtpRegisterModal({
               <MapPin className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 required
-                placeholder="e.g., Gokulam 3rd Stage"
+                placeholder="Enter street, area, landmark"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 py-2 pl-8 pr-3 text-sm focus:border-emerald-500 focus:outline-none"

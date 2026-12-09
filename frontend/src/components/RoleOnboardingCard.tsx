@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Building2, Camera, MapPin, Phone, ShieldCheck, User } from "lucide-react";
+import { Building2, Camera, CheckCircle2, Mail, MapPin, Phone, ShieldCheck, User } from "lucide-react";
 import { api } from "../api";
 import type { Organization, OrgRole } from "../types";
-import { CITY_COORDS, resolveIndianLocation } from "../utils/geo";
+import { geocodeIndianAddress } from "../utils/geo";
 
 interface RoleOnboardingCardProps {
   role: OrgRole;
@@ -21,13 +21,14 @@ export function RoleOnboardingCard({
   const [workspaceName, setWorkspaceName] = useState("");
   const [orgType, setOrgType] = useState(role === "donor" ? "hotel" : "orphanage");
   const [phone, setPhone] = useState("+91");
-  const [city, setCity] = useState("Mysuru");
+  const [email, setEmail] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpInput, setOtpInput] = useState("");
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState(
-    role === "donor"
-      ? "https://images.unsplash.com/photo-1577219491135-ce391730fb2c?w=200&auto=format&fit=crop"
-      : "https://images.unsplash.com/photo-1531206715517-5c0ba140b2b8?w=200&auto=format&fit=crop"
-  );
+  const [avatarUrl, setAvatarUrl] = useState("");
   const [saving, setSaving] = useState(false);
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -40,10 +41,44 @@ export function RoleOnboardingCard({
     reader.readAsDataURL(file);
   };
 
+  const handleSendEmailOtp = async () => {
+    if (!email.includes("@")) {
+      onToast("Please enter a valid email address.");
+      return;
+    }
+    setOtpLoading(true);
+    try {
+      const res = await api.sendEmailOtp(email.trim());
+      setOtpSent(true);
+      onToast(res.message);
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Failed to send Email OTP");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    setOtpLoading(true);
+    try {
+      await api.verifyEmailOtp(email.trim(), otpInput.trim());
+      setEmailVerified(true);
+      onToast("Email verified successfully!");
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Invalid OTP");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emailVerified) {
+      onToast("Please verify your email with the 6-digit OTP first.");
+      return;
+    }
     setSaving(true);
-    const { lat, lng } = resolveIndianLocation(city, address);
+    const { lat, lng } = await geocodeIndianAddress(city, address);
 
     const displayName = ownerName.trim()
       ? `${workspaceName.trim()} (${ownerName.trim()})`
@@ -55,11 +90,12 @@ export function RoleOnboardingCard({
         role,
         org_type: orgType,
         address: address.trim(),
-        city,
+        city: city.trim(),
         latitude: lat,
         longitude: lng,
         contact_phone: phone.trim(),
-        avatar_url: avatarUrl,
+        email: email.trim().toLowerCase(),
+        avatar_url: avatarUrl || undefined,
         pickup_capable: true,
       });
       onToast(`Saved "${created.name}" to database!`);
@@ -72,49 +108,59 @@ export function RoleOnboardingCard({
   };
 
   return (
-    <div className="mx-auto max-w-3xl overflow-hidden rounded-3xl border border-emerald-100 bg-white shadow-lg">
+    <div className="mx-auto max-w-5xl overflow-hidden rounded-3xl border border-emerald-100 bg-white shadow-xl">
       <div className="grid md:grid-cols-12">
-        <div className="relative hidden md:col-span-5 md:block">
+        <div className="relative hidden md:col-span-4 md:block">
           <img
             src="/images/buffet-hero.jpg"
             alt="Surplus food trays"
             className="h-full w-full object-cover"
           />
-          <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-emerald-950/90 via-emerald-900/40 to-transparent p-6 text-white">
-            <span className="inline-block w-fit rounded-full bg-emerald-500/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
-              {role === "donor" ? "Donor Login & Register" : "Recipient Login & Register"}
+          <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-emerald-950/90 via-emerald-900/40 to-transparent p-7 text-white">
+            <span className="inline-block w-fit rounded-full bg-emerald-500/90 px-3 py-1 text-xs font-bold uppercase tracking-wider">
+              {role === "donor" ? "Donor Registration" : "Recipient Registration"}
             </span>
-            <h3 className="mt-2 text-xl font-extrabold leading-snug">
+            <h3 className="mt-3 text-2xl font-extrabold leading-snug">
               {role === "donor"
                 ? "Share or Offer Surplus Food"
                 : "Find & Claim Fresh Food"}
             </h3>
-            <p className="mt-1 text-xs text-emerald-100">
-              Your details are stored directly in the Supabase database and pinned on the map.
+            <p className="mt-2 text-xs text-emerald-100">
+              Your details are stored directly in the database and pinned on the live map.
             </p>
           </div>
         </div>
 
-        <div className="p-6 md:col-span-7 md:p-8">
-          <h2 className="text-xl font-extrabold text-slate-900">
-            Enter Your {role === "donor" ? "Donor" : "Recipient"} Details
+        <div className="p-8 md:col-span-8 md:p-10">
+          <h2 className="text-2xl font-extrabold text-slate-900">
+            {role === "donor" ? "Donor" : "Recipient"} Registration &amp; Login
           </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Save your details to the database. Returning with the same phone number loads your past history automatically!
+          <p className="mt-1 text-sm text-slate-500">
+            Enter your name, workspace, phone number, city, and address. Returning with the
+            same phone number loads your past history automatically.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
-            {/* Profile Picture Picker */}
-            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-              <img
-                src={avatarUrl}
-                alt="Profile preview"
-                className="h-12 w-12 rounded-full object-cover border-2 border-emerald-500"
-              />
-              <div className="flex-1">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-100">
-                  <Camera className="h-3.5 w-3.5 text-emerald-600" />
-                  Upload Profile Picture
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            {/* Larger Profile Picture Space (No default/demo image) */}
+            <div className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt="Uploaded profile"
+                  className="h-20 w-20 shrink-0 rounded-full object-cover border-2 border-emerald-500 shadow-sm"
+                />
+              ) : (
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-white text-slate-400">
+                  <User className="h-9 w-9" />
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-slate-700">
+                  Profile Picture (Optional)
+                </p>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 shadow-sm">
+                  <Camera className="h-4 w-4 text-emerald-600" />
+                  {avatarUrl ? "Change Profile Picture" : "Upload Profile Picture"}
                   <input
                     type="file"
                     accept="image/*"
@@ -125,43 +171,43 @@ export function RoleOnboardingCard({
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-                  <User className="h-3.5 w-3.5 text-emerald-600" /> Your Name
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <User className="h-4 w-4 text-emerald-600" /> Your Name
                 </label>
                 <input
                   required
                   value={ownerName}
                   onChange={(e) => setOwnerName(e.target.value)}
-                  placeholder="e.g., Ramesh Kumar"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  placeholder="Enter your full name"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-                  <Building2 className="h-3.5 w-3.5 text-emerald-600" /> Workspace / Org
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Building2 className="h-4 w-4 text-emerald-600" /> Workspace / Organization
                 </label>
                 <input
                   required
                   value={workspaceName}
                   onChange={(e) => setWorkspaceName(e.target.value)}
-                  placeholder={role === "donor" ? "e.g., Royal Palace Hotel" : "e.g., Hope Orphanage"}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  placeholder={role === "donor" ? "e.g., Hotel / Bakery Name" : "e.g., Orphanage / NGO Name"}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Category
                 </label>
                 <select
                   value={orgType}
                   onChange={(e) => setOrgType(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
                 >
                   {role === "donor" ? (
                     <>
@@ -183,53 +229,102 @@ export function RoleOnboardingCard({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  City
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  City / Town
                 </label>
-                <select
+                <input
+                  required
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-                >
-                  {Object.keys(CITY_COORDS).map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Enter your city (e.g., Shivamogga)"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-                <Phone className="h-3.5 w-3.5 text-emerald-600" /> Phone Number
-              </label>
-              <input
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+919876543210"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Phone className="h-4 w-4 text-emerald-600" /> Phone Number
+                </label>
+                <input
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+919876543210"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <MapPin className="h-4 w-4 text-emerald-600" /> Full Address
+                </label>
+                <input
+                  required
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Street, Area, Landmark"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-                <MapPin className="h-3.5 w-3.5 text-emerald-600" /> Full Address
+            {/* Email OTP Verification */}
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <Mail className="h-4 w-4 text-emerald-600" /> Email Address (Free OTP Verification)
               </label>
-              <input
-                required
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="e.g., 42 Sayyaji Rao Road, Near KR Circle"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              />
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="email"
+                  required
+                  disabled={emailVerified}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your email (e.g., name@gmail.com)"
+                  className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none disabled:bg-slate-100"
+                />
+                {!emailVerified ? (
+                  <button
+                    type="button"
+                    disabled={otpLoading}
+                    onClick={handleSendEmailOtp}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {otpLoading ? "Sending..." : otpSent ? "Resend OTP" : "Send Email OTP"}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-100 px-3.5 py-2 text-xs font-bold text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" /> Verified
+                  </span>
+                )}
+              </div>
+
+              {otpSent && !emailVerified && (
+                <div className="flex gap-2 pt-1">
+                  <input
+                    value={otpInput}
+                    onChange={(e) => setOtpInput(e.target.value)}
+                    placeholder="Enter 6-digit OTP from your email"
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={otpLoading}
+                    onClick={handleVerifyEmailOtp}
+                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Verify OTP
+                  </button>
+                </div>
+              )}
             </div>
 
             <button
               type="submit"
-              disabled={saving}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+              disabled={saving || !emailVerified}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
               {saving ? "Saving to Database..." : "Save Details & Enter Workspace"}
@@ -237,17 +332,17 @@ export function RoleOnboardingCard({
           </form>
 
           {existingOrgs.length > 0 && (
-            <div className="mt-4 border-t border-slate-100 pt-3">
+            <div className="mt-5 border-t border-slate-100 pt-4">
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Or quick-enter with an existing profile
+                Quick-enter an existing registered profile
               </p>
-              <div className="flex flex-wrap gap-1.5">
-                {existingOrgs.slice(0, 3).map((org) => (
+              <div className="flex flex-wrap gap-2">
+                {existingOrgs.slice(0, 4).map((org) => (
                   <button
                     key={org.id}
                     type="button"
                     onClick={() => onComplete(org)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-emerald-400 hover:bg-emerald-50"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:bg-emerald-50"
                   >
                     {org.name}
                   </button>

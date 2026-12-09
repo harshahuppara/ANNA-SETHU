@@ -36,6 +36,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ phone, otp }),
     }),
+  sendEmailOtp: (email: string) =>
+    request<{ sent: boolean; email: string; message: string }>("/auth/send-email-otp", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  verifyEmailOtp: (email: string, otp: string) =>
+    request<{ verified: boolean; email: string }>("/auth/verify-email-otp", {
+      method: "POST",
+      body: JSON.stringify({ email, otp }),
+    }),
   getOrganizations: (role?: OrgRole) =>
     request<Organization[]>(role ? `/organizations?role=${role}` : "/organizations"),
   registerOrganization: (payload: {
@@ -47,6 +57,7 @@ export const api = {
     latitude: number;
     longitude: number;
     contact_phone: string;
+    email?: string;
     avatar_url?: string;
     pickup_capable: boolean;
   }) =>

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { CheckCircle2, Clock, Eye, Filter, History, PackageCheck, Truck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, Clock, Eye, Filter, History, PackageCheck, Truck, User } from "lucide-react";
 import { api } from "../api";
 import type {
   Delivery,
@@ -59,6 +59,28 @@ export function RecipientDashboard({
         d.donor_name.toLowerCase().includes(search.toLowerCase()))
   );
 
+  // Automatically highlight the shortest-distance donation on the map when entering Recipient view
+  useEffect(() => {
+    if (!selectedDonation && availableDonations.length > 0 && activeRecipient) {
+      const sorted = [...availableDonations].sort((a, b) => {
+        const da = estimateRoadRoute(
+          a.donor_lat,
+          a.donor_lng,
+          activeRecipient.latitude,
+          activeRecipient.longitude
+        ).distanceKm;
+        const db = estimateRoadRoute(
+          b.donor_lat,
+          b.donor_lng,
+          activeRecipient.latitude,
+          activeRecipient.longitude
+        ).distanceKm;
+        return da - db;
+      });
+      setSelectedDonation(sorted[0]);
+    }
+  }, [availableDonations, activeRecipient, selectedDonation]);
+
   const myDeliveries = deliveries.filter(
     (d) => !activeRecipient || d.recipient_id === activeRecipient.id
   );
@@ -81,7 +103,7 @@ export function RecipientDashboard({
         beneficiaries_count: Number(beneficiaries),
         transport_mode: transportMode,
       });
-      onToast(`Reserved ${del.quantity_claimed} portions! Pickup OTP: ${del.pickup_otp}`);
+      onToast(`Reserved ${del.quantity_claimed} portions from ${del.donor_name}!`);
       setSelectedDonation(null);
       await onRefresh();
     } catch (err: unknown) {
@@ -103,17 +125,20 @@ export function RecipientDashboard({
 
   return (
     <div className="space-y-6">
-      {/* Header + Filter Bar */}
+      {/* Header with Larger Profile Space (No Demo Photo) */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-3.5">
-          <img
-            src={
-              activeRecipient?.avatar_url ||
-              "https://images.unsplash.com/photo-1531206715517-5c0ba140b2b8?w=200&auto=format&fit=crop"
-            }
-            alt={activeRecipient?.name || "Recipient Profile"}
-            className="h-14 w-14 shrink-0 rounded-full object-cover border-2 border-blue-500 shadow-sm"
-          />
+        <div className="flex items-center gap-4">
+          {activeRecipient?.avatar_url ? (
+            <img
+              src={activeRecipient.avatar_url}
+              alt={activeRecipient.name}
+              className="h-20 w-20 shrink-0 rounded-full object-cover border-2 border-blue-500 shadow-sm"
+            />
+          ) : (
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-blue-300 bg-blue-50 text-blue-700">
+              <User className="h-9 w-9" />
+            </div>
+          )}
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">
               Food Recipient Workspace
@@ -256,12 +281,8 @@ export function RecipientDashboard({
                         phone={del.donor_phone}
                         label={del.donor_name}
                         foodName={del.food_name}
-                        pickupOtp={del.pickup_otp}
                         compact
                       />
-                      <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-xs font-bold text-white">
-                        {del.pickup_otp}
-                      </span>
                       <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold uppercase text-emerald-700">
                         {del.status}
                       </span>
@@ -407,8 +428,8 @@ export function RecipientDashboard({
                     portions ({del.beneficiaries_count} beneficiaries)
                   </p>
                 </div>
-                <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-xs font-bold text-white">
-                  {del.pickup_otp}
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-slate-700">
+                  {del.status.replace("_", " ")}
                 </span>
               </div>
 
@@ -417,7 +438,6 @@ export function RecipientDashboard({
                   phone={del.donor_phone}
                   label={del.donor_name}
                   foodName={del.food_name}
-                  pickupOtp={del.pickup_otp}
                   compact
                 />
                 {del.status !== "completed" ? (
@@ -548,7 +568,7 @@ export function RecipientDashboard({
                 disabled={claiming}
                 className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
-                {claiming ? "Reserving..." : `Reserve ${claimQty} Portions & Generate OTP`}
+                {claiming ? "Reserving..." : `Reserve ${claimQty} Portions`}
               </button>
             </form>
           )}

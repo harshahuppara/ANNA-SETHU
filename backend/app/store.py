@@ -99,7 +99,7 @@ class DemoStore:
         orgs = [
             Organization(
                 id="org-donor-1",
-                name="Hotel Grand Mysore (Demo)",
+                name="Hotel Grand Mysore",
                 role=OrgRole.donor,
                 org_type=OrgType.hotel,
                 address="Sayyaji Rao Road, Mysuru",
@@ -114,7 +114,7 @@ class DemoStore:
             ),
             Organization(
                 id="org-donor-2",
-                name="Royal Mysuru Bakery (Demo)",
+                name="Royal Mysuru Bakery",
                 role=OrgRole.donor,
                 org_type=OrgType.bakery,
                 address="Devaraja Urs Road, Mysuru",
@@ -129,7 +129,7 @@ class DemoStore:
             ),
             Organization(
                 id="org-donor-3",
-                name="SJCE Campus Cafeteria (Demo)",
+                name="SJCE Campus Cafeteria",
                 role=OrgRole.donor,
                 org_type=OrgType.canteen,
                 address="Manasagangotri, Mysuru",
@@ -144,7 +144,7 @@ class DemoStore:
             ),
             Organization(
                 id="org-donor-4",
-                name="Chamundi Convention Hall (Demo)",
+                name="Chamundi Convention Hall",
                 role=OrgRole.donor,
                 org_type=OrgType.wedding_hall,
                 address="Gokulam Main Road, Mysuru",
@@ -159,7 +159,7 @@ class DemoStore:
             ),
             Organization(
                 id="org-rec-1",
-                name="Asha Kirana Orphanage (Demo)",
+                name="Asha Kirana Orphanage",
                 role=OrgRole.recipient,
                 org_type=OrgType.orphanage,
                 address="Vijayanagar 2nd Stage, Mysuru",
@@ -174,7 +174,7 @@ class DemoStore:
             ),
             Organization(
                 id="org-rec-2",
-                name="Kaveri Community Kitchen (Demo)",
+                name="Kaveri Community Kitchen",
                 role=OrgRole.recipient,
                 org_type=OrgType.community_kitchen,
                 address="Nazarbad, Mysuru",
@@ -189,7 +189,7 @@ class DemoStore:
             ),
             Organization(
                 id="org-rec-3",
-                name="Seva Shelter Home (Demo)",
+                name="Seva Shelter Home",
                 role=OrgRole.recipient,
                 org_type=OrgType.shelter,
                 address="Kuvempunagar, Mysuru",

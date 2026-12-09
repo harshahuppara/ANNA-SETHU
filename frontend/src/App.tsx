@@ -108,10 +108,10 @@ export function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-xs">
           <div className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1.5 font-medium">
-              <Phone className="h-3 w-3" /> Demo Helpline: +91 98450 11223
+              <Phone className="h-3 w-3" /> Helpline: +91 98450 11223
             </span>
             <span className="hidden sm:inline text-emerald-100">
-              Mysuru &amp; All-India Surplus Food Network
+              All-India Surplus Food Network
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -204,7 +204,7 @@ export function App() {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add Dummy Org
+                Register Org
               </button>
             </div>
           </div>

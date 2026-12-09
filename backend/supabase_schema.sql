@@ -11,6 +11,7 @@ create table if not exists organizations (
   latitude double precision not null,
   longitude double precision not null,
   contact_phone text not null,
+  email text,
   avatar_url text,
   verified boolean not null default true,
   reliability_score double precision not null default 0.90,

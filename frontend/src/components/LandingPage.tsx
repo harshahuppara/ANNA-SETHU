@@ -99,7 +99,7 @@ export function LandingPage({
             </p>
             <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              35 Portions • ~2.3 km • OTP #FB-4921
+              35 Portions • ~2.3 km • Verified Match
             </p>
           </div>
         </div>
@@ -189,7 +189,7 @@ export function LandingPage({
       {/* KPI Strip (Frosted White Glass) */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-white/80 bg-white/92 p-5 shadow-xl backdrop-blur-md">
-          <p className="text-xs font-semibold text-slate-600">Portions Listed (Demo)</p>
+          <p className="text-xs font-semibold text-slate-600">Portions Listed</p>
           <p className="mt-1 text-3xl font-extrabold text-slate-900">
             {impact?.total_portions_listed ?? 295}
           </p>
