@@ -30,11 +30,13 @@ class DemoStore:
         self.incidents: list[Incident] = []
         self.supabase: Any = None
         self.supabase_connected: bool = False
+        self.supabase_error: str | None = None
         self._seed()
         self._init_supabase()
 
     def _init_supabase(self) -> None:
         if not (SUPABASE_URL and SUPABASE_KEY):
+            self.supabase_error = "SUPABASE_URL or SUPABASE_KEY env var is empty"
             return
         try:
             from supabase import create_client
@@ -66,9 +68,10 @@ class DemoStore:
                     self.sync_delivery(d)
                 for inc in self.incidents:
                     self.sync_incident(inc)
-        except Exception:
+        except Exception as exc:
             self.supabase = None
             self.supabase_connected = False
+            self.supabase_error = str(exc)
 
     def _upsert(self, table: str, model: Any) -> None:
         if not self.supabase:

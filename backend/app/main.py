@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import (
+    BREVO_API_KEY,
     BREVO_SENDER_EMAIL,
     BREVO_SMTP_KEY,
     BREVO_SMTP_LOGIN,
@@ -58,12 +59,18 @@ app.add_middleware(
 )
 
 
+@app.get("/")
+def root():
+    return {"app": "Anna Sethu API", "status": "ok", "docs": "/docs", "health": "/health"}
+
+
 @app.get("/health")
 def health_check():
     return {
         "status": "ok",
         "mode": "supabase_postgres" if store.supabase_connected else "in_memory_store",
         "supabase_connected": store.supabase_connected,
+        "supabase_error": store.supabase_error,
     }
 
 
@@ -97,9 +104,11 @@ def verify_demo_otp(payload: VerifyOtpRequest):
     return {"verified": True, "phone": payload.phone}
 
 
-# --- Email OTP Verification (Brevo SMTP) ---
+# --- Email OTP Verification (Brevo HTTPS API + SMTP Fallback) ---
 @app.post("/auth/send-email-otp")
-def send_email_otp(payload: SendEmailOtpRequest):
+async def send_email_otp(payload: SendEmailOtpRequest):
+    import httpx
+
     email_addr = payload.email.strip().lower()
     code = f"{random.randint(100000, 999999)}"
     store.otp_codes[email_addr] = {
@@ -107,11 +116,47 @@ def send_email_otp(payload: SendEmailOtpRequest):
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
     }
 
-    if not (BREVO_SMTP_KEY and BREVO_SENDER_EMAIL):
-        raise HTTPException(
-            status_code=500,
-            detail="Brevo SMTP is not configured on the server.",
-        )
+    if not BREVO_SENDER_EMAIL:
+        raise HTTPException(status_code=500, detail="BREVO_SENDER_EMAIL is not configured.")
+
+    # 1. Prefer Brevo HTTPS API (Port 443 - never blocked on Render)
+    if BREVO_API_KEY:
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    "https://api.brevo.com/v3/smtp/email",
+                    headers={
+                        "api-key": BREVO_API_KEY,
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "sender": {"name": "Anna Sethu", "email": BREVO_SENDER_EMAIL},
+                        "to": [{"email": email_addr}],
+                        "subject": f"Anna Sethu Verification Code: {code}",
+                        "textContent": (
+                            f"Hello,\n\nYour Anna Sethu verification OTP is: {code}\n\n"
+                            "This code expires in 10 minutes.\n\nThank you,\nAnna Sethu Team"
+                        ),
+                    },
+                )
+                if resp.status_code in (200, 201, 202):
+                    return {
+                        "sent": True,
+                        "email": email_addr,
+                        "message": f"6-digit OTP sent to {email_addr}",
+                    }
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Brevo API error ({resp.status_code}): {resp.text}",
+                )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Brevo API error: {exc}")
+
+    # 2. Fallback to Brevo SMTP (try port 2525 then 587)
+    if not BREVO_SMTP_KEY:
+        raise HTTPException(status_code=500, detail="BREVO_API_KEY or BREVO_SMTP_KEY is required.")
 
     msg = EmailMessage()
     msg["Subject"] = f"Anna Sethu Verification Code: {code}"
@@ -122,22 +167,24 @@ def send_email_otp(payload: SendEmailOtpRequest):
         "This code expires in 10 minutes.\n\nThank you,\nAnna Sethu Team"
     )
 
-    try:
-        with smtplib.SMTP("smtp-relay.brevo.com", 587, timeout=12) as server:
-            server.starttls()
-            server.login(BREVO_SMTP_LOGIN or BREVO_SENDER_EMAIL, BREVO_SMTP_KEY)
-            server.send_message(msg)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Could not send email via Brevo SMTP: {exc}",
-        )
-
-    return {
-        "sent": True,
-        "email": email_addr,
-        "message": f"6-digit OTP sent to {email_addr}",
-    }
+    last_err = None
+    for port in (2525, 587):
+        try:
+            with smtplib.SMTP("smtp-relay.brevo.com", port, timeout=8) as server:
+                server.starttls()
+                server.login(BREVO_SMTP_LOGIN or BREVO_SENDER_EMAIL, BREVO_SMTP_KEY)
+                server.send_message(msg)
+                return {
+                    "sent": True,
+                    "email": email_addr,
+                    "message": f"6-digit OTP sent to {email_addr}",
+                }
+        except Exception as exc:
+            last_err = exc
+    raise HTTPException(
+        status_code=502,
+        detail=f"Could not send email via Brevo SMTP: {last_err}",
+    )
 
 
 @app.post("/auth/verify-email-otp")
