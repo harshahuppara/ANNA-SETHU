@@ -157,15 +157,15 @@ export function DualMapView({
         zoomControl: true,
       });
 
-      // Google-Maps-like CartoDB Voyager street tiles OR Esri Satellite view
+      // Clean Google-Maps-like ArcGIS World Street Map OR Esri World Imagery Satellite (zero API key required)
       const tileUrl = satellite
         ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-        : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+        : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
 
       L.tileLayer(tileUrl, {
         attribution: satellite
           ? "&copy; Esri World Imagery"
-          : "&copy; OpenStreetMap &copy; CARTO",
+          : "&copy; Esri World Street Map",
         maxZoom: 19,
       }).addTo(map);
 
