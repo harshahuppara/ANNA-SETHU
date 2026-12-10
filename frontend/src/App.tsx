@@ -1,25 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
   Bike,
   Globe,
   HeartHandshake,
   Home,
-  Leaf,
   Phone,
   Plus,
   ShieldCheck,
   Utensils,
 } from "lucide-react";
 import { api } from "./api";
-import { AdminDashboard } from "./components/AdminDashboard";
-import { DonorDashboard } from "./components/DonorDashboard";
-import { ImpactDashboard } from "./components/ImpactDashboard";
 import { LandingPage } from "./components/LandingPage";
 import { OtpRegisterModal } from "./components/OtpRegisterModal";
-import { RecipientDashboard } from "./components/RecipientDashboard";
 import { RoleOnboardingCard } from "./components/RoleOnboardingCard";
-import { VolunteerDashboard } from "./components/VolunteerDashboard";
 import type {
   ActiveView,
   Delivery,
@@ -30,6 +24,22 @@ import type {
   Organization,
 } from "./types";
 import { TRANSLATIONS } from "./utils/i18n";
+
+const AdminDashboard = lazy(() =>
+  import("./components/AdminDashboard").then((m) => ({ default: m.AdminDashboard }))
+);
+const DonorDashboard = lazy(() =>
+  import("./components/DonorDashboard").then((m) => ({ default: m.DonorDashboard }))
+);
+const ImpactDashboard = lazy(() =>
+  import("./components/ImpactDashboard").then((m) => ({ default: m.ImpactDashboard }))
+);
+const RecipientDashboard = lazy(() =>
+  import("./components/RecipientDashboard").then((m) => ({ default: m.RecipientDashboard }))
+);
+const VolunteerDashboard = lazy(() =>
+  import("./components/VolunteerDashboard").then((m) => ({ default: m.VolunteerDashboard }))
+);
 
 export function App() {
   const [view, setView] = useState<ActiveView>("landing");
@@ -48,7 +58,7 @@ export function App() {
 
   const [registerOpen, setRegisterOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [backendError, setBackendError] = useState<string | null>(null);
+  const [serverWaking, setServerWaking] = useState(true);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -69,22 +79,29 @@ export function App() {
       setDeliveries(dels);
       setIncidents(incs);
       setImpact(imp);
-      setBackendError(null);
+      setServerWaking(false);
 
       const donorList = orgs.filter((o) => o.role === "donor");
       const recList = orgs.filter((o) => o.role === "recipient");
       setActiveDonor((prev) => prev || donorList[0] || null);
       setActiveRecipient((prev) => prev || recList[0] || null);
     } catch {
-      setBackendError(
-        "Cannot reach FastAPI backend on http://127.0.0.1:8000. Start the backend server to interact."
-      );
+      setServerWaking(true);
     }
   }, []);
 
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  // Auto-retry every 4 seconds while Render's free backend is waking up
+  useEffect(() => {
+    if (!serverWaking) return;
+    const timer = setInterval(() => {
+      refreshAll();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [serverWaking, refreshAll]);
 
   const donors = organizations.filter((o) => o.role === "donor");
   const recipients = organizations.filter((o) => o.role === "recipient");
@@ -152,9 +169,11 @@ export function App() {
               onClick={() => setView("landing")}
               className="flex items-center gap-2.5 text-left"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-                <Leaf className="h-5 w-5" />
-              </span>
+              <img
+                src="/images/anna-sethu-logo.jpg"
+                alt="Anna Sethu Logo"
+                className="h-11 w-11 rounded-full object-cover border-2 border-emerald-500 shadow-sm"
+              />
               <div>
                 <span className="text-xl font-extrabold tracking-tight text-slate-900">
                   Anna Sethu
@@ -303,11 +322,34 @@ export function App() {
 
       {/* Main Container */}
       <main className="mx-auto max-w-7xl px-4 py-6">
-        {backendError && (
-          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
-            {backendError}
+        {serverWaking && (
+          <div className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-white/95 px-4 py-3 text-xs font-semibold text-emerald-800 shadow-md backdrop-blur">
+            <img
+              src="/images/anna-sethu-logo.jpg"
+              alt="Connecting"
+              className="h-8 w-8 animate-pulse rounded-full object-cover border border-emerald-400"
+            />
+            <div>
+              <p className="font-bold">Connecting to Anna Sethu server...</p>
+              <p className="text-[11px] font-medium text-emerald-600">
+                Waking up free cloud hosting (takes ~20s on first visit). Retrying automatically...
+              </p>
+            </div>
           </div>
         )}
+
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-10 text-sm font-semibold text-slate-600 shadow-sm">
+              <img
+                src="/images/anna-sethu-logo.jpg"
+                alt="Loading"
+                className="h-8 w-8 animate-pulse rounded-full object-cover"
+              />
+              Loading workspace...
+            </div>
+          }
+        >
 
         {view === "landing" && (
           <LandingPage
@@ -394,6 +436,7 @@ export function App() {
         )}
 
         {view === "impact" && <ImpactDashboard impact={impact} />}
+        </Suspense>
       </main>
 
       {/* Registration Modal */}
