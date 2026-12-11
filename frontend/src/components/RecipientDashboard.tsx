@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Clock, Eye, Filter, History, PackageCheck, Truck, User } from "lucide-react";
+import { CheckCircle2, Clock, Eye, Filter, History, PackageCheck, Sparkles, Truck, User } from "lucide-react";
 import { api } from "../api";
 import type {
   Delivery,
@@ -20,6 +20,8 @@ interface RecipientDashboardProps {
   activeRecipient: Organization | null;
   onSelectRecipient: (org: Organization) => void;
   onEnterNewDetails: () => void;
+  initialTab?: "browse" | "history";
+  isReturningUser?: boolean;
   donations: Donation[];
   deliveries: Delivery[];
   onRefresh: () => Promise<void>;
@@ -32,12 +34,14 @@ export function RecipientDashboard({
   activeRecipient,
   onSelectRecipient,
   onEnterNewDetails,
+  initialTab = "browse",
+  isReturningUser = false,
   donations,
   deliveries,
   onRefresh,
   onToast,
 }: RecipientDashboardProps) {
-  const [activeTab, setActiveTab] = useState<"browse" | "history">("browse");
+  const [activeTab, setActiveTab] = useState<"browse" | "history">(initialTab);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [vegOnly, setVegOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -125,6 +129,24 @@ export function RecipientDashboard({
 
   return (
     <div className="space-y-6">
+      {isReturningUser && activeRecipient && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-300 bg-blue-50 px-5 py-3.5 text-sm shadow-sm">
+          <div className="flex items-center gap-2 text-blue-900">
+            <Sparkles className="h-5 w-5 text-blue-600" />
+            <span>
+              <strong>Welcome back, {activeRecipient.name}!</strong> Showing your saved profile &amp; past claim/purchase history ({myDeliveries.length} records).
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("browse")}
+            className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+          >
+            Browse Live Food
+          </button>
+        </div>
+      )}
+
       {/* Header with Larger Profile Space (No Demo Photo) */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-4">

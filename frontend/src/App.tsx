@@ -55,6 +55,8 @@ export function App() {
   const [activeRecipient, setActiveRecipient] = useState<Organization | null>(null);
   const [donorOnboarded, setDonorOnboarded] = useState(false);
   const [recipientOnboarded, setRecipientOnboarded] = useState(false);
+  const [donorReturning, setDonorReturning] = useState(false);
+  const [recipientReturning, setRecipientReturning] = useState(false);
 
   const [registerOpen, setRegisterOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -368,8 +370,9 @@ export function App() {
             <RoleOnboardingCard
               role="donor"
               existingOrgs={donors}
-              onComplete={(org) => {
+              onComplete={(org, isReturning = false) => {
                 setActiveDonor(org);
+                setDonorReturning(isReturning);
                 setDonorOnboarded(true);
                 refreshAll();
               }}
@@ -382,6 +385,8 @@ export function App() {
               activeDonor={activeDonor}
               onSelectDonor={setActiveDonor}
               onEnterNewDetails={() => setDonorOnboarded(false)}
+              initialTab={donorReturning ? "history" : "workspace"}
+              isReturningUser={donorReturning}
               donations={donations}
               deliveries={deliveries}
               onRefresh={refreshAll}
@@ -394,8 +399,9 @@ export function App() {
             <RoleOnboardingCard
               role="recipient"
               existingOrgs={recipients}
-              onComplete={(org) => {
+              onComplete={(org, isReturning = false) => {
                 setActiveRecipient(org);
+                setRecipientReturning(isReturning);
                 setRecipientOnboarded(true);
                 refreshAll();
               }}
@@ -408,6 +414,8 @@ export function App() {
               activeRecipient={activeRecipient}
               onSelectRecipient={setActiveRecipient}
               onEnterNewDetails={() => setRecipientOnboarded(false)}
+              initialTab={recipientReturning ? "history" : "browse"}
+              isReturningUser={recipientReturning}
               donations={donations}
               deliveries={deliveries}
               onRefresh={refreshAll}

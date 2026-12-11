@@ -36,6 +36,8 @@ interface DonorDashboardProps {
   activeDonor: Organization | null;
   onSelectDonor: (org: Organization) => void;
   onEnterNewDetails: () => void;
+  initialTab?: "workspace" | "history";
+  isReturningUser?: boolean;
   donations: Donation[];
   deliveries: Delivery[];
   onRefresh: () => Promise<void>;
@@ -57,12 +59,14 @@ export function DonorDashboard({
   activeDonor,
   onSelectDonor,
   onEnterNewDetails,
+  initialTab = "workspace",
+  isReturningUser = false,
   donations,
   deliveries,
   onRefresh,
   onToast,
 }: DonorDashboardProps) {
-  const [activeTab, setActiveTab] = useState<"workspace" | "history">("workspace");
+  const [activeTab, setActiveTab] = useState<"workspace" | "history">(initialTab);
   const [showForm, setShowForm] = useState(true);
   const [foodRows, setFoodRows] = useState<
     {
@@ -280,6 +284,24 @@ export function DonorDashboard({
 
   return (
     <div className="space-y-6">
+      {isReturningUser && activeDonor && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-3.5 text-sm shadow-sm">
+          <div className="flex items-center gap-2 text-emerald-900">
+            <Sparkles className="h-5 w-5 text-emerald-600" />
+            <span>
+              <strong>Welcome back, {activeDonor.name}!</strong> Showing your saved profile &amp; past donation history ({myDonations.length} donations, {myDeliveries.length} handovers).
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("workspace")}
+            className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            + Donate New Food
+          </button>
+        </div>
+      )}
+
       {/* Header with Larger Profile Space (No Demo Photo) */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-4">

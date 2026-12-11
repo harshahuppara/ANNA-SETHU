@@ -214,12 +214,14 @@ def list_organizations(role: OrgRole | None = None):
 @app.post("/organizations/register", response_model=Organization)
 def register_organization(payload: RegisterOrgRequest):
     norm_phone = "".join(ch for ch in payload.contact_phone if ch.isdigit())
+    phone_tail = norm_phone[-10:] if len(norm_phone) >= 10 else norm_phone
     norm_email = (payload.email or "").strip().lower()
     for existing in store.organizations.values():
         existing_phone = "".join(ch for ch in existing.contact_phone if ch.isdigit())
+        existing_tail = existing_phone[-10:] if len(existing_phone) >= 10 else existing_phone
         existing_email = (existing.email or "").strip().lower()
         if existing.role == payload.role and (
-            existing_phone == norm_phone
+            (phone_tail and existing_tail == phone_tail)
             or (norm_email and existing_email == norm_email)
             or existing.name.strip().lower() == payload.name.strip().lower()
         ):

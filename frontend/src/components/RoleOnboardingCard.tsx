@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Building2, Camera, CheckCircle2, Mail, MapPin, Phone, ShieldCheck, User } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Building2, Camera, CheckCircle2, Mail, MapPin, Phone, ShieldCheck, Sparkles, User } from "lucide-react";
 import { api } from "../api";
 import type { Organization, OrgRole } from "../types";
 import { geocodeIndianAddress } from "../utils/geo";
@@ -7,7 +7,7 @@ import { geocodeIndianAddress } from "../utils/geo";
 interface RoleOnboardingCardProps {
   role: OrgRole;
   existingOrgs: Organization[];
-  onComplete: (org: Organization) => void;
+  onComplete: (org: Organization, isReturning?: boolean) => void;
   onToast: (msg: string) => void;
 }
 
@@ -30,6 +30,38 @@ export function RoleOnboardingCard({
   const [address, setAddress] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Live detection of returning user as they type phone, email, or workspace
+  const matchedOrg = useMemo(() => {
+    const digits = phone.replace(/\D/g, "");
+    const phoneTail = digits.length >= 10 ? digits.slice(-10) : "";
+    const emailNorm = email.trim().toLowerCase();
+    const wsNorm = workspaceName.trim().toLowerCase();
+
+    return (
+      existingOrgs.find((org) => {
+        const orgDigits = org.contact_phone.replace(/\D/g, "");
+        const orgTail = orgDigits.length >= 10 ? orgDigits.slice(-10) : orgDigits;
+        const orgEmail = (org.email || "").trim().toLowerCase();
+        return (
+          (phoneTail.length === 10 && orgTail === phoneTail) ||
+          (emailNorm.length >= 5 && orgEmail === emailNorm) ||
+          (wsNorm.length >= 4 && org.name.toLowerCase().includes(wsNorm))
+        );
+      }) || null
+    );
+  }, [existingOrgs, phone, email, workspaceName]);
+
+  const handleAutoFill = (org: Organization) => {
+    setWorkspaceName(org.name);
+    setOrgType(org.org_type);
+    setCity(org.city);
+    setAddress(org.address);
+    setPhone(org.contact_phone);
+    if (org.email) setEmail(org.email);
+    if (org.avatar_url) setAvatarUrl(org.avatar_url);
+    onToast(`Auto-filled saved credentials for ${org.name}!`);
+  };
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -85,6 +117,7 @@ export function RoleOnboardingCard({
       : workspaceName.trim();
 
     try {
+      const wasExisting = Boolean(matchedOrg);
       const created = await api.registerOrganization({
         name: displayName,
         role,
@@ -98,8 +131,13 @@ export function RoleOnboardingCard({
         avatar_url: avatarUrl || undefined,
         pickup_capable: true,
       });
-      onToast(`Saved "${created.name}" to database!`);
-      onComplete(created);
+      if (wasExisting || existingOrgs.some((o) => o.id === created.id)) {
+        onToast(`Welcome back, ${created.name}! Loaded your past history.`);
+        onComplete(created, true);
+      } else {
+        onToast(`Saved "${created.name}" to database!`);
+        onComplete(created, false);
+      }
     } catch (err: unknown) {
       onToast(err instanceof Error ? err.message : "Failed to save organization");
     } finally {
@@ -141,6 +179,56 @@ export function RoleOnboardingCard({
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            {/* Live Welcome Back Suggestion Card when matching credentials are detected */}
+            {matchedOrg && (
+              <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50/90 p-4 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    {matchedOrg.avatar_url ? (
+                      <img
+                        src={matchedOrg.avatar_url}
+                        alt={matchedOrg.name}
+                        className="h-12 w-12 rounded-full object-cover border-2 border-emerald-600"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white">
+                        <Sparkles className="h-5 w-5" />
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                        Welcome Back! Saved Account Found
+                      </p>
+                      <p className="text-sm font-bold text-slate-900">{matchedOrg.name}</p>
+                      <p className="text-xs text-slate-600">
+                        {matchedOrg.address}, {matchedOrg.city} • {matchedOrg.contact_phone}
+                        {matchedOrg.email ? ` • ${matchedOrg.email}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToast(`Welcome back, ${matchedOrg.name}! Showing your past history.`);
+                      onComplete(matchedOrg, true);
+                    }}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                  >
+                    Welcome Back — Login &amp; View My History
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAutoFill(matchedOrg)}
+                    className="rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    Auto-Fill Form
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Larger Profile Picture Space (No default/demo image) */}
             <div className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
               {avatarUrl ? (
@@ -341,7 +429,10 @@ export function RoleOnboardingCard({
                   <button
                     key={org.id}
                     type="button"
-                    onClick={() => onComplete(org)}
+                    onClick={() => {
+                      onToast(`Welcome back, ${org.name}!`);
+                      onComplete(org, true);
+                    }}
                     className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:bg-emerald-50"
                   >
                     {org.name}
