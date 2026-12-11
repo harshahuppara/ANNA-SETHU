@@ -236,6 +236,8 @@ class Delivery(BaseModel):
     est_travel_minutes: int
     est_fuel_cost_inr: float
     status: DeliveryStatus = DeliveryStatus.reserved
+    rating: Optional[int] = None
+    gratitude_note: Optional[str] = None
     created_at: datetime
     picked_up_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
@@ -247,6 +249,8 @@ class VerifyPickupOtpRequest(BaseModel):
 
 class ConfirmDeliveryRequest(BaseModel):
     portions_confirmed: int = Field(..., gt=0)
+    rating: Optional[int] = Field(None, ge=1, le=5)
+    gratitude_note: Optional[str] = None
 
 
 class Incident(BaseModel):

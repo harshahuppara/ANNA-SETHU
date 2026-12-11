@@ -118,10 +118,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ otp }),
     }),
-  confirmDelivery: (deliveryId: string, portions_confirmed: number) =>
+  confirmDelivery: (
+    deliveryId: string,
+    portions_confirmed: number,
+    rating?: number,
+    gratitude_note?: string
+  ) =>
     request<Delivery>(`/deliveries/${deliveryId}/confirm`, {
       method: "POST",
-      body: JSON.stringify({ portions_confirmed }),
+      body: JSON.stringify({ portions_confirmed, rating, gratitude_note }),
     }),
   getIncidents: () => request<Incident[]>("/incidents"),
   reportIncident: (payload: {

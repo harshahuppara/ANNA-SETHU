@@ -122,6 +122,8 @@ export interface Delivery {
   est_travel_minutes: number;
   est_fuel_cost_inr: number;
   status: DeliveryStatus;
+  rating?: number | null;
+  gratitude_note?: string | null;
   created_at: string;
   picked_up_at?: string | null;
   completed_at?: string | null;

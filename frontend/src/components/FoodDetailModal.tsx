@@ -10,7 +10,7 @@ import {
 import type { Donation, Organization } from "../types";
 import { estimateRoadRoute } from "../utils/geo";
 import { getFoodImage } from "../utils/foodImages";
-import { ContactActions } from "./ContactActions";
+import { ContactActions, ShareAlertButton } from "./ContactActions";
 import { DualMapView } from "./DualMapView";
 import { getEffectivePrice, VegBadge } from "./VegBadge";
 
@@ -178,11 +178,14 @@ export function FoodDetailModal({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <ContactActions
-                phone={donation.contact_phone}
-                label={donation.donor_name}
-                foodName={donation.food_name}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <ContactActions
+                  phone={donation.contact_phone}
+                  label={donation.donor_name}
+                  foodName={donation.food_name}
+                />
+                <ShareAlertButton donation={donation} />
+              </div>
               {onClaimClick && donation.remaining_quantity > 0 && (
                 <button
                   onClick={() => {

@@ -1,4 +1,5 @@
-import { MessageSquare, Phone, Send } from "lucide-react";
+import { MessageSquare, Phone, Send, Share2 } from "lucide-react";
+import type { Donation } from "../types";
 
 interface ContactActionsProps {
   phone: string;
@@ -52,5 +53,35 @@ export function ContactActions({
         {!compact && <span>Message</span>}
       </a>
     </div>
+  );
+}
+
+export function ShareAlertButton({ donation }: { donation: Donation }) {
+  const priceText =
+    donation.is_discounted_sale && donation.price_inr > 0
+      ? `Low Price: Rs.${donation.price_inr}/portion`
+      : "FREE Donation";
+  const siteUrl = typeof window !== "undefined" ? window.location.origin : "";
+  const broadcast = encodeURIComponent(
+    `*ANNA SETHU SURPLUS FOOD ALERT*\n` +
+      `Food: ${donation.food_name}\n` +
+      `Available: ${donation.remaining_quantity} portions (${priceText})\n` +
+      `From: ${donation.donor_name}\n` +
+      `Address: ${donation.donor_address}\n` +
+      `Contact: ${donation.contact_phone}\n` +
+      `Claim here: ${siteUrl}`
+  );
+
+  return (
+    <a
+      href={`https://wa.me/?text=${broadcast}`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition"
+      title="Broadcast this food alert to a WhatsApp group"
+    >
+      <Share2 className="h-3.5 w-3.5 text-emerald-600" />
+      Share Food Alert
+    </a>
   );
 }

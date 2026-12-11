@@ -78,6 +78,8 @@ create table if not exists deliveries (
   est_travel_minutes integer not null,
   est_fuel_cost_inr double precision not null,
   status text not null default 'reserved',
+  rating integer,
+  gratitude_note text,
   created_at timestamptz not null default now(),
   picked_up_at timestamptz,
   completed_at timestamptz

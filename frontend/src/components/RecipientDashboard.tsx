@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Clock, Eye, Filter, History, PackageCheck, Sparkles, Truck, User } from "lucide-react";
+import { CheckCircle2, Clock, Eye, Filter, History, PackageCheck, Sparkles, Star, Truck, User } from "lucide-react";
 import { api } from "../api";
 import type {
   Delivery,
@@ -51,6 +51,8 @@ export function RecipientDashboard({
   const [beneficiaries, setBeneficiaries] = useState(25);
   const [transportMode, setTransportMode] = useState<TransportMode>("recipient_pickup");
   const [claiming, setClaiming] = useState(false);
+  const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
 
   const availableDonations = donations.filter(
     (d) =>
@@ -118,9 +120,13 @@ export function RecipientDashboard({
   };
 
   const handleConfirmDelivery = async (del: Delivery) => {
+    const rating = ratings[del.id] ?? 5;
+    const note = notes[del.id]?.trim() || "Fresh food received on time. Thank you!";
     try {
-      await api.confirmDelivery(del.id, del.quantity_claimed);
-      onToast(`Confirmed ${del.quantity_claimed} portions received! Impact Dashboard updated.`);
+      await api.confirmDelivery(del.id, del.quantity_claimed, rating, note);
+      onToast(
+        `Confirmed ${del.quantity_claimed} portions & sent ${rating}★ rating to ${del.donor_name}!`
+      );
       await onRefresh();
     } catch (err: unknown) {
       onToast(err instanceof Error ? err.message : "Failed to confirm receipt");
@@ -463,17 +469,66 @@ export function RecipientDashboard({
                   compact
                 />
                 {del.status !== "completed" ? (
-                  <button
-                    onClick={() => handleConfirmDelivery(del)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                  >
-                    <PackageCheck className="h-3.5 w-3.5" />
-                    Confirm Receipt
-                  </button>
+                  <div className="flex w-full flex-col gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 mt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700">
+                        Rate Food Freshness:
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((star) => {
+                          const current = ratings[del.id] ?? 5;
+                          return (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() =>
+                                setRatings((prev) => ({ ...prev, [del.id]: star }))
+                              }
+                              className="p-0.5"
+                              title={`${star} Stars`}
+                            >
+                              <Star
+                                className={`h-4 w-4 ${
+                                  star <= current
+                                    ? "fill-amber-400 text-amber-500"
+                                    : "text-slate-300"
+                                }`}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        value={notes[del.id] || ""}
+                        onChange={(e) =>
+                          setNotes((prev) => ({ ...prev, [del.id]: e.target.value }))
+                        }
+                        placeholder="Short thank-you note (optional)..."
+                        className="flex-1 min-w-[160px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
+                      />
+                      <button
+                        onClick={() => handleConfirmDelivery(del)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        <PackageCheck className="h-3.5 w-3.5" />
+                        Confirm Receipt
+                      </button>
+                    </div>
+                  </div>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                    <CheckCircle2 className="h-4 w-4" /> Confirmed ({del.portions_confirmed} portions)
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-4 w-4" /> Confirmed ({del.portions_confirmed} portions)
+                    </span>
+                    {del.rating && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                        <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+                        {del.rating}/5
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

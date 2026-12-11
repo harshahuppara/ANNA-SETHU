@@ -462,10 +462,22 @@ def confirm_delivery_receipt(delivery_id: str, payload: ConfirmDeliveryRequest):
     if not delivery:
         raise HTTPException(status_code=404, detail="Delivery not found")
     delivery.portions_confirmed = payload.portions_confirmed
+    delivery.rating = payload.rating
+    delivery.gratitude_note = payload.gratitude_note
     delivery.status = DeliveryStatus.completed
     delivery.completed_at = datetime.now(timezone.utc)
     if not delivery.picked_up_at:
         delivery.picked_up_at = delivery.completed_at
+
+    # Update donor's reliability/trust score when rated
+    if payload.rating is not None:
+        donor = store.organizations.get(delivery.donor_id)
+        if donor:
+            donor.reliability_score = round(
+                min(1.0, max(0.5, 0.7 * donor.reliability_score + 0.3 * (payload.rating / 5.0))),
+                2,
+            )
+            store.sync_org(donor)
 
     donation = store.donations.get(delivery.donation_id)
     if donation and donation.remaining_quantity == 0:
