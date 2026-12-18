@@ -158,6 +158,7 @@ export function DualMapView({
       if (leafletMapRef.current) {
         leafletMapRef.current.remove();
         leafletMapRef.current = null;
+        vehicleMarkerRef.current = null;
       }
 
       const center: [number, number] = selectedOrigin
@@ -300,6 +301,7 @@ export function DualMapView({
       if (leafletMapRef.current) {
         leafletMapRef.current.remove();
         leafletMapRef.current = null;
+        vehicleMarkerRef.current = null;
       }
     };
   }, [
@@ -363,6 +365,7 @@ export function DualMapView({
         marker.bindTooltip(liveVehicle.label, { direction: "top" });
       }
       vehicleMarkerRef.current = marker;
+      map.setView([liveVehicle.lat, liveVehicle.lng], Math.max(map.getZoom(), 14));
     }
   }, [liveVehicle]);
 

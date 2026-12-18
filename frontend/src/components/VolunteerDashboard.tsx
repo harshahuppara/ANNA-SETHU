@@ -634,7 +634,26 @@ export function VolunteerDashboard({
                 type="button"
                 onClick={() => {
                   setSimulating(false);
-                  setGpsEnabled((v) => !v);
+                  if (!gpsEnabled) {
+                    if (!("geolocation" in navigator)) {
+                      onToast("Geolocation is not supported by your browser.");
+                      return;
+                    }
+                    onToast("Requesting phone GPS...");
+                    navigator.geolocation.getCurrentPosition(
+                      (pos) => {
+                        setLivePos({
+                          lat: pos.coords.latitude,
+                          lng: pos.coords.longitude,
+                        });
+                      },
+                      () => {},
+                      { enableHighAccuracy: false, maximumAge: 15000, timeout: 10000 }
+                    );
+                    setGpsEnabled(true);
+                  } else {
+                    setGpsEnabled(false);
+                  }
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                   gpsEnabled
