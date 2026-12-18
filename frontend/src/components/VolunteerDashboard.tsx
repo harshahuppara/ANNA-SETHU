@@ -78,7 +78,7 @@ export function VolunteerDashboard({
     return () => clearTimeout(t);
   }, [livePos, vehicle, selectedDelivery, deliveries]);
 
-  // Real-time browser GPS tracking (navigator.geolocation.watchPosition)
+  // Real-time browser GPS tracking (navigator.geolocation.watchPosition) with indoor fallback
   useEffect(() => {
     if (!gpsEnabled) return;
     if (!("geolocation" in navigator)) {
@@ -86,17 +86,54 @@ export function VolunteerDashboard({
       setGpsEnabled(false);
       return;
     }
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        setLivePos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-      },
-      () => {
-        onToast("Location permission denied or unavailable. Try 'Simulate Live Ride' for demo.");
-        setGpsEnabled(false);
-      },
-      { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
-    );
-    return () => navigator.geolocation.clearWatch(watchId);
+
+    let activeWatchId: number | null = null;
+    let cancelled = false;
+    let gotFirstFix = false;
+
+    const startWatch = (highAccuracy: boolean) => {
+      if (cancelled) return;
+      if (activeWatchId !== null) {
+        navigator.geolocation.clearWatch(activeWatchId);
+      }
+      activeWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (cancelled) return;
+          if (!gotFirstFix) {
+            gotFirstFix = true;
+            onToast("Live GPS connected! Moving marker to your exact location.");
+          }
+          setLivePos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        (err) => {
+          if (cancelled) return;
+          if (err.code === 1) {
+            onToast("Location permission denied in browser settings. Enable Location and try again.");
+            setGpsEnabled(false);
+          } else if (highAccuracy) {
+            // Indoors, high-accuracy satellite lock can time out; fall back to Wi-Fi/Cell A-GPS
+            onToast("GPS satellite weak indoors — switching to fast Wi-Fi/Network location...");
+            startWatch(false);
+          } else {
+            onToast("Could not get phone location (make sure Phone Location/GPS is turned ON).");
+            setGpsEnabled(false);
+          }
+        },
+        {
+          enableHighAccuracy: highAccuracy,
+          maximumAge: 10000,
+          timeout: highAccuracy ? 15000 : 20000,
+        }
+      );
+    };
+
+    startWatch(true);
+    return () => {
+      cancelled = true;
+      if (activeWatchId !== null) {
+        navigator.geolocation.clearWatch(activeWatchId);
+      }
+    };
   }, [gpsEnabled, onToast]);
 
   // Smoothly animate the chosen vehicle along the OSRM route for indoor/laptop demo
