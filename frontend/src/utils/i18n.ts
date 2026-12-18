@@ -19,6 +19,12 @@ export const TRANSLATIONS: Record<
     adminSub: string;
     volunteerBtn: string;
     liveMealsTitle: string;
+    homeBtn: string;
+    alertsBtn: string;
+    impactBtn: string;
+    registerOrgBtn: string;
+    helplineLabel: string;
+    networkLabel: string;
   }
 > = {
   en: {
@@ -39,6 +45,12 @@ export const TRANSLATIONS: Record<
     adminSub: "Safety Review & Oversight",
     volunteerBtn: "Volunteer Riders",
     liveMealsTitle: "Live Uploaded Surplus Meals",
+    homeBtn: "Home",
+    alertsBtn: "Alerts",
+    impactBtn: "Impact Analytics",
+    registerOrgBtn: "Register Org",
+    helplineLabel: "Helpline",
+    networkLabel: "All-India Surplus Food Network",
   },
   kn: {
     tagline: "AI ಆಧಾರಿತ ಆಹಾರ ರಕ್ಷಣೆ",
@@ -58,6 +70,12 @@ export const TRANSLATIONS: Record<
     adminSub: "ಸುರಕ್ಷತೆ ಮತ್ತು ಮೇಲ್ವಿಚಾರಣೆ",
     volunteerBtn: "ಸ್ವಯಂಸೇವಕ ರೈಡರ್ಸ್",
     liveMealsTitle: "ಲಭ್ಯವಿರುವ ಹೆಚ್ಚುವರಿ ಆಹಾರ",
+    homeBtn: "ಮುಖಪುಟ",
+    alertsBtn: "ಎಚ್ಚರಿಕೆಗಳು",
+    impactBtn: "ಪ್ರಭಾವ ವಿಶ್ಲೇಷಣೆ",
+    registerOrgBtn: "ಸಂಸ್ಥೆ ನೋಂದಣಿ",
+    helplineLabel: "ಸಹಾಯವಾಣಿ",
+    networkLabel: "ಅಖಿಲ ಭಾರತ ಆಹಾರ ಜಾಲ",
   },
   hi: {
     tagline: "AI संचालित भोजन बचाव",
@@ -77,5 +95,11 @@ export const TRANSLATIONS: Record<
     adminSub: "सुरक्षा समीक्षा और निगरानी",
     volunteerBtn: "स्वयंसेवक राइडर्स",
     liveMealsTitle: "उपलब्ध अतिरिक्त भोजन",
+    homeBtn: "होम",
+    alertsBtn: "अलर्ट",
+    impactBtn: "प्रभाव विश्लेषण",
+    registerOrgBtn: "संस्था पंजीकरण",
+    helplineLabel: "हेल्पलाइन",
+    networkLabel: "अखिल भारतीय भोजन नेटवर्क",
   },
 };

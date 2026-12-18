@@ -1,13 +1,17 @@
 import { useState } from "react";
 import {
   Award,
+  Bike,
   Camera,
   Clock,
   History,
   ImagePlus,
   IndianRupee,
+  Navigation,
+  Package,
   Plus,
   PlusCircle,
+  RotateCcw,
   Sparkles,
   Star,
   Tag,
@@ -22,11 +26,14 @@ import type {
   FoodCategory,
   MatchRecommendation,
   Organization,
+  RecipientNeed,
 } from "../types";
 import { downloadFoodHeroCertificate } from "../utils/certificate";
 import { getFoodImage } from "../utils/foodImages";
 import { ContactActions, ShareAlertButton } from "./ContactActions";
 import { DualMapView } from "./DualMapView";
+import { LiveRiderModal } from "./LiveRiderModal";
+import { UpiPayModal } from "./UpiPayModal";
 import { formatPrepAgo } from "./FoodDetailModal";
 import { VegBadge } from "./VegBadge";
 import { estimateRoadRoute } from "../utils/geo";
@@ -41,8 +48,17 @@ interface DonorDashboardProps {
   isReturningUser?: boolean;
   donations: Donation[];
   deliveries: Delivery[];
+  needs: RecipientNeed[];
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
+}
+
+function defaultExpiryLocal(hoursFromNow = 4): string {
+  const dt = new Date(Date.now() + hoursFromNow * 3600 * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(
+    dt.getHours()
+  )}:${pad(dt.getMinutes())}`;
 }
 
 function getCountdown(deadlineIso: string) {
@@ -64,18 +80,22 @@ export function DonorDashboard({
   isReturningUser = false,
   donations,
   deliveries,
+  needs,
   onRefresh,
   onToast,
 }: DonorDashboardProps) {
   const [activeTab, setActiveTab] = useState<"workspace" | "history">(initialTab);
+  const [trackDelivery, setTrackDelivery] = useState<Delivery | null>(null);
+  const [payDelivery, setPayDelivery] = useState<Delivery | null>(null);
   const [showForm, setShowForm] = useState(true);
   const [foodRows, setFoodRows] = useState<
     {
       foodName: string;
       category: FoodCategory;
       quantity: number;
+      quantityUnit: string;
       hoursSincePrep: number;
-      hoursValid: number;
+      expiryDateTime: string;
       isDiscountedSale: boolean;
       priceInr: number;
     }[]
@@ -84,14 +104,20 @@ export function DonorDashboard({
       foodName: "",
       category: "cooked_veg",
       quantity: 40,
+      quantityUnit: "portions",
       hoursSincePrep: 1,
-      hoursValid: 4,
+      expiryDateTime: defaultExpiryLocal(4),
       isDiscountedSale: false,
       priceInr: 25,
     },
   ]);
   const [storage, setStorage] = useState("Keep covered above 65°C in clean containers");
   const [allergens, setAllergens] = useState("Pure Veg (May contain Dairy)");
+  const [containerPolicy, setContainerPolicy] = useState<"bring_own" | "return_next_day">(
+    "bring_own"
+  );
+  const [needVolunteer, setNeedVolunteer] = useState(false);
+  const [riderPayer, setRiderPayer] = useState<"donor" | "recipient">("donor");
   const [imageUrl, setImageUrl] = useState("");
   const [imageName, setImageName] = useState("");
   const [aiHint, setAiHint] = useState("");
@@ -102,7 +128,23 @@ export function DonorDashboard({
   const [selectedMatch, setSelectedMatch] = useState<MatchRecommendation | null>(null);
 
   const myDonations = donations.filter((d) => !activeDonor || d.donor_id === activeDonor.id);
+  const activeDonations = myDonations.filter(
+    (d) =>
+      (d.listing_status === "available" ||
+        d.listing_status === "partially_claimed" ||
+        d.listing_status === "fully_claimed") &&
+      new Date(d.pickup_deadline).getTime() > Date.now()
+  );
   const myDeliveries = deliveries.filter((d) => !activeDonor || d.donor_id === activeDonor.id);
+  const scheduledHandovers = myDeliveries.filter(
+    (d) => d.status === "reserved" || d.status === "picked_up" || d.status === "completed"
+  );
+  const activeLiveDelivery = myDeliveries.find(
+    (d) =>
+      (d.status === "reserved" || d.status === "picked_up") &&
+      d.volunteer_lat != null &&
+      d.volunteer_lng != null
+  );
 
   // Find nearest recipient so the map always shows a shortest-route preview
   const nearestRecipient =
@@ -159,8 +201,9 @@ export function DonorDashboard({
         foodName: "",
         category: "cooked_veg",
         quantity: 25,
+        quantityUnit: "portions",
         hoursSincePrep: 1,
-        hoursValid: 4,
+        expiryDateTime: defaultExpiryLocal(4),
         isDiscountedSale: false,
         priceInr: 20,
       },
@@ -170,6 +213,34 @@ export function DonorDashboard({
   const removeFoodRow = (idx: number) => {
     if (foodRows.length <= 1) return;
     setFoodRows((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleRepeatLastDonation = () => {
+    const last = myDonations[0];
+    if (!last) {
+      onToast("No previous donation found to repeat.");
+      return;
+    }
+    setFoodRows([
+      {
+        foodName: last.food_name,
+        category: last.category,
+        quantity: last.total_quantity,
+        quantityUnit: last.quantity_unit || "portions",
+        hoursSincePrep: 1,
+        expiryDateTime: defaultExpiryLocal(4),
+        isDiscountedSale: last.is_discounted_sale,
+        priceInr: last.price_inr || 25,
+      },
+    ]);
+    setStorage(last.storage_instructions);
+    if (last.allergens) setAllergens(last.allergens);
+    if (last.container_policy === "return_next_day") {
+      setContainerPolicy("return_next_day");
+    } else {
+      setContainerPolicy("bring_own");
+    }
+    onToast(`Loaded your last donation: "${last.food_name}"!`);
   };
 
   const handleAiAssist = async (imgBase64?: string, imgName?: string) => {
@@ -216,12 +287,19 @@ export function DonorDashboard({
     setSubmitting(true);
     try {
       for (const row of validRows) {
-        const deadline = new Date(Date.now() + row.hoursValid * 3600 * 1000).toISOString();
+        const expMs = new Date(row.expiryDateTime).getTime();
+        if (!expMs || expMs <= Date.now()) {
+          onToast(`Expiry date & time for "${row.foodName}" must be in the future.`);
+          setSubmitting(false);
+          return;
+        }
+        const deadline = new Date(expMs).toISOString();
         await api.createDonation({
           donor_id: activeDonor.id,
           food_name: row.foodName.trim(),
           category: row.category,
           total_quantity: Number(row.quantity),
+          quantity_unit: row.quantityUnit,
           hours_since_prep: Number(row.hoursSincePrep),
           pickup_deadline: deadline,
           storage_instructions: storage,
@@ -230,6 +308,9 @@ export function DonorDashboard({
           is_discounted_sale: row.isDiscountedSale,
           price_inr: row.isDiscountedSale ? Number(row.priceInr) : 0,
           allergens,
+          container_policy: containerPolicy,
+          need_volunteer: needVolunteer,
+          rider_payer: riderPayer,
         });
       }
       onToast(`${validRows.length} food item(s) published! Now live on Home Page & Recipient Board.`);
@@ -238,8 +319,9 @@ export function DonorDashboard({
           foodName: "",
           category: "cooked_veg",
           quantity: 40,
+          quantityUnit: "portions",
           hoursSincePrep: 1,
-          hoursValid: 4,
+          expiryDateTime: defaultExpiryLocal(4),
           isDiscountedSale: false,
           priceInr: 25,
         },
@@ -274,6 +356,26 @@ export function DonorDashboard({
       await onRefresh();
     } catch (err: unknown) {
       onToast(err instanceof Error ? err.message : "Could not confirm pickup");
+    }
+  };
+
+  const handleApproveRequest = async (deliveryId: string) => {
+    try {
+      const del = await api.approveDeliveryRequest(deliveryId);
+      onToast(`Approved ${del.quantity_claimed} for ${del.recipient_name}! Remaining quantity updated.`);
+      await onRefresh();
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Could not approve request");
+    }
+  };
+
+  const handleRejectRequest = async (deliveryId: string) => {
+    try {
+      await api.rejectDeliveryRequest(deliveryId, "Declined by donor");
+      onToast("Request rejected. Available quantity unchanged.");
+      await onRefresh();
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Could not reject request");
     }
   };
 
@@ -321,21 +423,19 @@ export function DonorDashboard({
             <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
               Food Donor Workspace
             </p>
-            <div className="mt-1 flex flex-wrap items-center gap-3">
-              <select
-                value={activeDonor?.id || ""}
-                onChange={(e) => {
-                  const found = donors.find((d) => d.id === e.target.value);
-                  if (found) onSelectDonor(found);
-                }}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:outline-none"
-              >
-                {donors.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <span className="text-base font-extrabold text-slate-900">
+                {activeDonor?.name}
+              </span>
+              {activeDonor?.verified ? (
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                  FSSAI / Org Verified
+                </span>
+              ) : (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                  Verification Pending
+                </span>
+              )}
               {activeDonor && (
                 <span className="inline-flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span>
@@ -484,6 +584,18 @@ export function DonorDashboard({
                           {del.gratitude_note ? ` — "${del.gratitude_note}"` : ""}
                         </p>
                       )}
+                      {del.served_photo_url && (
+                        <div className="mt-2 flex items-center gap-2">
+                          <img
+                            src={del.served_photo_url}
+                            alt="Meal served proof"
+                            className="h-14 w-20 rounded-lg object-cover border border-emerald-200"
+                          />
+                          <span className="text-[11px] font-semibold text-emerald-700">
+                            Meal Served Photo Proof
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold uppercase text-slate-700">
                       {del.status}
@@ -506,7 +618,17 @@ export function DonorDashboard({
             <h3 className="text-base font-bold text-slate-900">
               Create Surplus Food Listing
             </h3>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {myDonations.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleRepeatLastDonation}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-emerald-600" />
+                  Repeat Last Donation
+                </button>
+              )}
               <input
                 value={aiHint}
                 onChange={(e) => setAiHint(e.target.value)}
@@ -531,9 +653,10 @@ export function DonorDashboard({
                 <tr>
                   <th className="px-3 py-2.5 font-bold">Food Item Name</th>
                   <th className="px-3 py-2.5 font-bold">Category</th>
-                  <th className="px-3 py-2.5 font-bold">Portions</th>
+                  <th className="px-3 py-2.5 font-bold">Qty</th>
+                  <th className="px-3 py-2.5 font-bold">Unit</th>
                   <th className="px-3 py-2.5 font-bold">Prep (Hrs Ago)</th>
-                  <th className="px-3 py-2.5 font-bold">Deadline (Hrs)</th>
+                  <th className="px-3 py-2.5 font-bold">Expiry Date &amp; Time</th>
                   <th className="px-3 py-2.5 font-bold">Free / Low Price</th>
                   <th className="px-3 py-2.5 font-bold text-right">Action</th>
                 </tr>
@@ -576,6 +699,20 @@ export function DonorDashboard({
                       />
                     </td>
                     <td className="p-2 w-24">
+                      <select
+                        value={row.quantityUnit}
+                        onChange={(e) => updateRow(idx, { quantityUnit: e.target.value })}
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
+                      >
+                        <option value="portions">portions</option>
+                        <option value="kg">kg</option>
+                        <option value="plates">plates</option>
+                        <option value="boxes">boxes</option>
+                        <option value="packets">packets</option>
+                        <option value="liters">liters</option>
+                      </select>
+                    </td>
+                    <td className="p-2 w-20">
                       <input
                         type="number"
                         step="0.5"
@@ -589,15 +726,15 @@ export function DonorDashboard({
                         className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
                       />
                     </td>
-                    <td className="p-2 w-24">
+                    <td className="p-2 min-w-[165px]">
                       <input
-                        type="number"
-                        min={1}
-                        max={48}
+                        type="datetime-local"
                         required
-                        value={row.hoursValid}
-                        onChange={(e) => updateRow(idx, { hoursValid: Number(e.target.value) })}
-                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                        value={row.expiryDateTime}
+                        onChange={(e) =>
+                          updateRow(idx, { expiryDateTime: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
                       />
                     </td>
                     <td className="p-2 min-w-[175px]">
@@ -660,7 +797,7 @@ export function DonorDashboard({
             </button>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Storage Instructions
@@ -683,6 +820,62 @@ export function DonorDashboard({
                 placeholder="e.g., Pure Veg, Contains Dairy/Nuts"
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
               />
+            </div>
+
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-600">
+                <Package className="h-3.5 w-3.5 text-emerald-600" />
+                Container / Vessel Policy
+              </label>
+              <select
+                value={containerPolicy}
+                onChange={(e) =>
+                  setContainerPolicy(
+                    e.target.value as "bring_own" | "return_next_day"
+                  )
+                }
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="bring_own">Recipient Brings Own Containers</option>
+                <option value="return_next_day">
+                  Packed in Steel Vessels (Return Next Day)
+                </option>
+              </select>
+            </div>
+          </div>
+
+          {/* Need Volunteer Rider Checkbox & Payout Preference */}
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-slate-900">
+                <input
+                  type="checkbox"
+                  checked={needVolunteer}
+                  onChange={(e) => setNeedVolunteer(e.target.checked)}
+                  className="h-4 w-4 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+                />
+                <Bike className="h-4 w-4 text-emerald-600" />
+                Need Volunteer Rider for Pickup &amp; Delivery?
+              </label>
+              {needVolunteer ? (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-600">Who pays rider fee?</span>
+                  <select
+                    value={riderPayer}
+                    onChange={(e) =>
+                      setRiderPayer(e.target.value as "donor" | "recipient")
+                    }
+                    className="rounded-xl border border-emerald-200 bg-white px-2.5 py-1.5 font-bold text-slate-800"
+                  >
+                    <option value="donor">Donor Pays (₹25 + ₹8/km)</option>
+                    <option value="recipient">Recipient Pays (₹25 + ₹8/km)</option>
+                  </select>
+                </div>
+              ) : (
+                <span className="text-[11px] font-medium text-slate-500">
+                  Leave unchecked if Recipient will pick up directly (no volunteer needed).
+                </span>
+              )}
             </div>
           </div>
 
@@ -751,97 +944,173 @@ export function DonorDashboard({
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-6">
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-            My Donations ({myDonations.length})
+            My Active Food Posts ({activeDonations.length})
           </h3>
 
-          {myDonations.length === 0 ? (
+          {activeDonations.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-              No donations yet for this organization. Click &ldquo;Donate Surplus Food&rdquo; above.
+              No active food posts right now. Expired &amp; completed posts are preserved in Donation History.
             </div>
           ) : (
-            myDonations.map((don) => (
-              <div
-                key={don.id}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <img
-                      src={getFoodImage(don)}
-                      alt={don.food_name}
-                      className="h-14 w-14 shrink-0 rounded-xl object-cover border border-slate-100"
-                    />
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <VegBadge category={don.category} />
-                        <span className="font-bold text-slate-900">{don.food_name}</span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            don.safety_status === "approved"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : don.safety_status === "rejected"
-                              ? "bg-rose-100 text-rose-700"
-                              : "bg-amber-100 text-amber-700"
-                          }`}
-                        >
-                          {don.safety_status.replace("_", " ")}
-                        </span>
+            activeDonations.map((don) => {
+              const postRequests = myDeliveries.filter(
+                (del) => del.donation_id === don.id && del.status === "pending_approval"
+              );
+              const statusLabel =
+                don.listing_status === "partially_claimed"
+                  ? "Partially Available"
+                  : don.listing_status === "fully_claimed"
+                  ? "Fully Claimed"
+                  : "Available";
+              const unit = don.quantity_unit || "portions";
+              return (
+                <div
+                  key={don.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <img
+                        src={getFoodImage(don)}
+                        alt={don.food_name}
+                        className="h-14 w-14 shrink-0 rounded-xl object-cover border border-slate-100"
+                      />
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <VegBadge category={don.category} />
+                          <span className="font-bold text-slate-900">{don.food_name}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              don.listing_status === "available"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : don.listing_status === "partially_claimed"
+                                ? "bg-blue-100 text-blue-700"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          <strong className="text-emerald-700">
+                            {don.remaining_quantity} / {don.total_quantity} {unit}
+                          </strong>{" "}
+                          remaining •{" "}
+                          <span className="font-semibold text-slate-700">
+                            {formatPrepAgo(don.prep_time)}
+                          </span>{" "}
+                          •{" "}
+                          <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+                            <Clock className="h-3 w-3" /> Expires{" "}
+                            {new Date(don.pickup_deadline).toLocaleString([], {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}{" "}
+                            ({getCountdown(don.pickup_deadline)})
+                          </span>
+                          {don.is_discounted_sale && don.price_inr > 0 ? (
+                            <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-800">
+                              ₹{don.price_inr}/{unit}
+                            </span>
+                          ) : (
+                            <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700">
+                              FREE
+                            </span>
+                          )}
+                        </p>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {don.remaining_quantity} / {don.total_quantity} portions •{" "}
-                        <span className="font-semibold text-slate-700">
-                          {formatPrepAgo(don.prep_time)}
-                        </span>{" "}
-                        •{" "}
-                        <span className="inline-flex items-center gap-1 font-medium text-amber-700">
-                          <Clock className="h-3 w-3" /> {getCountdown(don.pickup_deadline)}
-                        </span>
-                        {don.is_discounted_sale && don.price_inr > 0 ? (
-                          <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-800">
-                            ₹{don.price_inr}/portion
-                          </span>
-                        ) : (
-                          <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700">
-                            FREE
-                          </span>
-                        )}
-                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {don.safety_status === "approved" && don.remaining_quantity > 0 && (
+                        <>
+                          <ShareAlertButton donation={don} />
+                          <button
+                            onClick={() => handleLoadMatches(don)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <Users className="h-3.5 w-3.5" />
+                            View Matches
+                          </button>
+                        </>
+                      )}
+                      {(don.listing_status === "available" ||
+                        don.listing_status === "partially_claimed") && (
+                        <button
+                          onClick={() => handleCancel(don.id)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          title="Cancel Listing"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {don.safety_status === "approved" && don.remaining_quantity > 0 && (
-                      <>
-                        <ShareAlertButton donation={don} />
-                        <button
-                          onClick={() => handleLoadMatches(don)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                        >
-                          <Users className="h-3.5 w-3.5" />
-                          View Matches
-                        </button>
-                      </>
-                    )}
-                    {don.listing_status === "available" && (
-                      <button
-                        onClick={() => handleCancel(don.id)}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        title="Cancel Listing"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+                  {/* Donor-Controlled Incoming NGO Requests */}
+                  {postRequests.length > 0 && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                        Pending NGO Requests ({postRequests.length}) — Your Approval Required
+                      </p>
+                      {postRequests.map((req) => {
+                        const insufficient = req.quantity_claimed > don.remaining_quantity;
+                        return (
+                          <div
+                            key={req.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-bold text-slate-900">
+                                {req.recipient_name} • Requested{" "}
+                                <span className="text-emerald-700">
+                                  {req.quantity_claimed} {unit}
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {req.beneficiaries_count} beneficiaries •{" "}
+                                {req.transport_mode.replace("_", " ")}
+                                {insufficient && (
+                                  <span className="ml-2 font-bold text-rose-600">
+                                    (Exceeds remaining {don.remaining_quantity} {unit})
+                                  </span>
+                                )}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={insufficient}
+                                onClick={() => handleApproveRequest(req.id)}
+                                className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                Accept
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRejectRequest(req.id)}
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
 
           {/* Incoming Pickups & Handover */}
           <h3 className="pt-2 text-sm font-bold uppercase tracking-wider text-slate-500">
-            Scheduled Pickups &amp; Handovers ({myDeliveries.length})
+            Scheduled Pickups &amp; Handovers ({scheduledHandovers.length})
           </h3>
-          {myDeliveries.map((del) => (
+          {scheduledHandovers.map((del) => (
             <div
               key={del.id}
               className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3"
@@ -865,14 +1134,58 @@ export function DonorDashboard({
                   foodName={del.food_name}
                 />
 
-                {del.status === "reserved" && (
-                  <button
-                    onClick={() => handleVerifyPickup(del.id, del.pickup_otp)}
-                    className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                  >
-                    Mark Picked Up
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {del.status === "reserved" && (
+                    <span className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-800">
+                      Pickup OTP: {del.pickup_otp}
+                    </span>
+                  )}
+                  {del.transport_mode === "volunteer_courier" && (
+                    <>
+                      <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                        Rider Fee: ₹
+                        {Math.round(
+                          del.rider_fee_inr && del.rider_fee_inr > 0
+                            ? del.rider_fee_inr
+                            : 25 + del.est_distance_km * 8
+                        )}{" "}
+                        ({del.rider_payer === "recipient" ? "Recipient Pays" : "Donor Pays"})
+                      </span>
+                      {del.payment_status === "paid_upi" || del.payment_status === "paid_cash" ? (
+                        <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                          {del.payment_status === "paid_upi" ? "Paid via UPI ✓" : "Paid Cash ✓"}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setPayDelivery(del)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600"
+                        >
+                          <IndianRupee className="h-3.5 w-3.5" />
+                          Pay Rider (UPI / QR)
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {del.transport_mode === "volunteer_courier" && del.status !== "completed" && (
+                    <button
+                      type="button"
+                      onClick={() => setTrackDelivery(del)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      <Navigation className="h-3.5 w-3.5" />
+                      Track Live Rider
+                    </button>
+                  )}
+                  {del.status === "reserved" && (
+                    <button
+                      onClick={() => handleVerifyPickup(del.id, del.pickup_otp)}
+                      className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Mark Picked Up
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -882,6 +1195,20 @@ export function DonorDashboard({
         <div className="space-y-4 lg:col-span-6">
           <DualMapView
             organizations={allOrgs}
+            liveVehicle={
+              activeLiveDelivery &&
+              activeLiveDelivery.volunteer_lat != null &&
+              activeLiveDelivery.volunteer_lng != null
+                ? {
+                    lat: activeLiveDelivery.volunteer_lat,
+                    lng: activeLiveDelivery.volunteer_lng,
+                    vehicle:
+                      (activeLiveDelivery.volunteer_vehicle as "bike" | "auto" | "van") ||
+                      "bike",
+                    label: `${activeLiveDelivery.volunteer_name || "Rider"} (En Route)`,
+                  }
+                : null
+            }
             selectedOrigin={
               activeDonor
                 ? {
@@ -894,6 +1221,37 @@ export function DonorDashboard({
             selectedDestination={mapDest}
             routeSummary={mapRouteSummary}
           />
+
+          {/* Active Shelter Meal Requests (Reverse Matching) */}
+          {needs.length > 0 && (
+            <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 shadow-sm space-y-2.5">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-blue-800">
+                Active Shelter Meal Requests ({needs.length})
+              </h4>
+              <div className="space-y-2">
+                {needs.slice(0, 4).map((n) => (
+                  <div
+                    key={n.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-white px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">{n.recipient_name}</p>
+                      <p className="text-slate-600">
+                        Needs <strong>{n.quantity_needed} portions</strong> for{" "}
+                        {n.beneficiaries_count} people •{" "}
+                        {n.category_preference
+                          ? n.category_preference.replace("_", " ")
+                          : "Any category"}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">
+                      {n.pickup_capable ? "Can Self-Pickup" : "Needs Volunteer"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {selectedDonation && (
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
@@ -959,6 +1317,25 @@ export function DonorDashboard({
         </div>
       </div>
       </>
+      )}
+      {trackDelivery && (
+        <LiveRiderModal
+          delivery={
+            deliveries.find((d) => d.id === trackDelivery.id) || trackDelivery
+          }
+          organizations={allOrgs}
+          onRefresh={onRefresh}
+          onClose={() => setTrackDelivery(null)}
+          onToast={onToast}
+        />
+      )}
+      {payDelivery && (
+        <UpiPayModal
+          delivery={deliveries.find((d) => d.id === payDelivery.id) || payDelivery}
+          onClose={() => setPayDelivery(null)}
+          onRefresh={onRefresh}
+          onToast={onToast}
+        />
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from app.config import SUPABASE_KEY, SUPABASE_URL
@@ -21,6 +22,7 @@ class DemoStore:
     """In-memory Mysuru demo store so the prototype works immediately without external DB setup."""
 
     def __init__(self) -> None:
+        self.lock = threading.RLock()
         self.otp_codes: dict[str, dict] = {}
         self.verified_phones: set[str] = set()
         self.organizations: dict[str, Organization] = {}
@@ -95,6 +97,51 @@ class DemoStore:
 
     def sync_incident(self, incident: Incident) -> None:
         self._upsert("incidents", incident)
+
+    def atomic_deduct_donation_quantity(self, donation_id: str, qty: int) -> tuple[bool, str]:
+        """Atomically validate and deduct remaining_quantity under lock (and conditional DB update)."""
+        with self.lock:
+            don = self.donations.get(donation_id)
+            if not don:
+                return False, "Donation not found"
+            now = datetime.now(timezone.utc)
+            if don.pickup_deadline <= now or don.listing_status == ListingStatus.expired:
+                don.listing_status = ListingStatus.expired
+                self.sync_donation(don)
+                return False, "Food post has already expired"
+            if don.listing_status not in (ListingStatus.available, ListingStatus.partially_claimed):
+                return False, f"Food post is {don.listing_status.value} and cannot be approved"
+            if qty > don.remaining_quantity:
+                return False, f"Insufficient remaining quantity: requested {qty} {don.quantity_unit}, only {don.remaining_quantity} {don.quantity_unit} left"
+
+            new_remaining = don.remaining_quantity - qty
+            new_status = (
+                ListingStatus.fully_claimed if new_remaining == 0 else ListingStatus.partially_claimed
+            )
+
+            if self.supabase:
+                try:
+                    res = (
+                        self.supabase.table("donations")
+                        .update(
+                            {
+                                "remaining_quantity": new_remaining,
+                                "listing_status": new_status.value,
+                            }
+                        )
+                        .eq("id", donation_id)
+                        .gte("remaining_quantity", qty)
+                        .execute()
+                    )
+                    if not res.data:
+                        return False, "Concurrent approval reduced available quantity. Please refresh."
+                except Exception:
+                    pass
+
+            don.remaining_quantity = new_remaining
+            don.listing_status = new_status
+            self.sync_donation(don)
+            return True, ""
 
     def _seed(self) -> None:
         now = datetime.now(timezone.utc)

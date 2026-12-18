@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
+  Bell,
   Bike,
   Globe,
   HeartHandshake,
@@ -14,6 +15,8 @@ import { api } from "./api";
 import { LandingPage } from "./components/LandingPage";
 import { OtpRegisterModal } from "./components/OtpRegisterModal";
 import { RoleOnboardingCard } from "./components/RoleOnboardingCard";
+import { AdminLoginCard } from "./components/AdminLoginCard";
+import { VolunteerLoginCard, type VolunteerProfile } from "./components/VolunteerLoginCard";
 import type {
   ActiveView,
   Delivery,
@@ -22,6 +25,7 @@ import type {
   Incident,
   Language,
   Organization,
+  RecipientNeed,
 } from "./types";
 import { TRANSLATIONS } from "./utils/i18n";
 
@@ -47,6 +51,7 @@ export function App() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [donations, setDonations] = useState<Donation[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const [needs, setNeeds] = useState<RecipientNeed[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [impact, setImpact] = useState<ImpactAnalytics | null>(null);
 
@@ -57,6 +62,8 @@ export function App() {
   const [recipientOnboarded, setRecipientOnboarded] = useState(false);
   const [donorReturning, setDonorReturning] = useState(false);
   const [recipientReturning, setRecipientReturning] = useState(false);
+  const [activeVolunteer, setActiveVolunteer] = useState<VolunteerProfile | null>(null);
+  const [adminAuthenticated, setAdminAuthenticated] = useState(false);
 
   const [registerOpen, setRegisterOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -69,16 +76,18 @@ export function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [orgs, dons, dels, incs, imp] = await Promise.all([
+      const [orgs, dons, dels, nds, incs, imp] = await Promise.all([
         api.getOrganizations(),
         api.getDonations(),
         api.getDeliveries(),
+        api.getNeeds(),
         api.getIncidents(),
         api.getImpact(),
       ]);
       setOrganizations(orgs);
       setDonations(dons);
       setDeliveries(dels);
+      setNeeds(nds);
       setIncidents(incs);
       setImpact(imp);
       setServerWaking(false);
@@ -105,32 +114,42 @@ export function App() {
     return () => clearInterval(timer);
   }, [serverWaking, refreshAll]);
 
+  // Live poll every 5s when logged into Donor/Recipient so live Volunteer GPS updates appear on their maps
+  useEffect(() => {
+    if (serverWaking || (view !== "donor" && view !== "recipient")) return;
+    const timer = setInterval(() => {
+      refreshAll();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [serverWaking, view, refreshAll]);
+
   const donors = organizations.filter((o) => o.role === "donor");
   const recipients = organizations.filter((o) => o.role === "recipient");
   const t = TRANSLATIONS[lang];
 
+  const urgentRiderCount = deliveries.filter(
+    (d) => d.transport_mode === "volunteer_courier" && !d.volunteer_name && d.status === "reserved"
+  ).length;
+  const activeFoodCount = donations.filter(
+    (d) =>
+      d.safety_status === "approved" &&
+      (d.listing_status === "available" || d.listing_status === "partially_claimed") &&
+      d.remaining_quantity > 0 &&
+      new Date(d.pickup_deadline).getTime() > Date.now()
+  ).length;
+  const alertCount = urgentRiderCount + activeFoodCount;
+
   return (
-    <div
-      className={`min-h-screen pb-20 md:pb-10 ${
-        view === "landing"
-          ? "bg-cover bg-center bg-fixed"
-          : "bg-slate-50"
-      }`}
-      style={
-        view === "landing"
-          ? { backgroundImage: "url('/images/anna-sethu-hero.jpg')" }
-          : undefined
-      }
-    >
+    <div className="min-h-screen bg-slate-50 pb-20 md:pb-10">
       {/* Top Emerald Utility Strip + Language Toggle */}
       <div className="bg-emerald-700 text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-xs">
           <div className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1.5 font-medium">
-              <Phone className="h-3 w-3" /> Helpline: +91 98450 11223
+              <Phone className="h-3 w-3" /> {t.helplineLabel}: +91 98450 11223
             </span>
             <span className="hidden sm:inline text-emerald-100">
-              All-India Surplus Food Network
+              {t.networkLabel}
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -196,7 +215,7 @@ export function App() {
                 }`}
               >
                 <Home className="h-3.5 w-3.5" />
-                Home
+                {t.homeBtn}
               </button>
               <button
                 onClick={() => setView("volunteer")}
@@ -210,6 +229,21 @@ export function App() {
                 {t.volunteerBtn}
               </button>
               <button
+                onClick={() =>
+                  setView(urgentRiderCount > 0 ? "volunteer" : "recipient")
+                }
+                title={`${activeFoodCount} active food lots • ${urgentRiderCount} runs needing a volunteer rider`}
+                className="relative inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 transition"
+              >
+                <Bell className="h-3.5 w-3.5 text-amber-600" />
+                <span>{t.alertsBtn}</span>
+                {alertCount > 0 && (
+                  <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                    {alertCount}
+                  </span>
+                )}
+              </button>
+              <button
                 onClick={() => setView("impact")}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
                   view === "impact"
@@ -218,14 +252,14 @@ export function App() {
                 }`}
               >
                 <BarChart3 className="h-3.5 w-3.5" />
-                Impact Analytics
+                {t.impactBtn}
               </button>
               <button
                 onClick={() => setRegisterOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Register Org
+                {t.registerOrgBtn}
               </button>
             </div>
           </div>
@@ -389,6 +423,7 @@ export function App() {
               isReturningUser={donorReturning}
               donations={donations}
               deliveries={deliveries}
+              needs={needs}
               onRefresh={refreshAll}
               onToast={showToast}
             />
@@ -423,25 +458,47 @@ export function App() {
             />
           ))}
 
-        {view === "admin" && (
-          <AdminDashboard
-            donations={donations}
-            organizations={organizations}
-            deliveries={deliveries}
-            incidents={incidents}
-            onRefresh={refreshAll}
-            onToast={showToast}
-          />
-        )}
+        {view === "admin" &&
+          (!adminAuthenticated ? (
+            <AdminLoginCard
+              onAuthenticated={() => setAdminAuthenticated(true)}
+              onToast={showToast}
+            />
+          ) : (
+            <AdminDashboard
+              donations={donations}
+              organizations={organizations}
+              deliveries={deliveries}
+              incidents={incidents}
+              onLogout={() => {
+                setAdminAuthenticated(false);
+                showToast("Admin session locked.");
+              }}
+              onRefresh={refreshAll}
+              onToast={showToast}
+            />
+          ))}
 
-        {view === "volunteer" && (
-          <VolunteerDashboard
-            deliveries={deliveries}
-            allOrgs={organizations}
-            onRefresh={refreshAll}
-            onToast={showToast}
-          />
-        )}
+        {view === "volunteer" &&
+          (!activeVolunteer ? (
+            <VolunteerLoginCard
+              onLogin={(profile) => {
+                setActiveVolunteer(profile);
+                refreshAll();
+              }}
+              onToast={showToast}
+            />
+          ) : (
+            <VolunteerDashboard
+              volunteer={activeVolunteer}
+              onSwitchVolunteer={() => setActiveVolunteer(null)}
+              deliveries={deliveries}
+              donations={donations}
+              allOrgs={organizations}
+              onRefresh={refreshAll}
+              onToast={showToast}
+            />
+          ))}
 
         {view === "impact" && <ImpactDashboard impact={impact} />}
         </Suspense>

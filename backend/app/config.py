@@ -11,6 +11,7 @@ BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
 BREVO_SMTP_KEY = os.getenv("BREVO_SMTP_KEY", "").strip()
 BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL", "").strip()
 BREVO_SMTP_LOGIN = os.getenv("BREVO_SMTP_LOGIN", BREVO_SENDER_EMAIL).strip()
+ADMIN_PASSCODE = os.getenv("ADMIN_PASSCODE", "ADMIN2026").strip()
 
 FUEL_PRICE_INR = float(os.getenv("FUEL_PRICE_INR", "102.0"))
 VEHICLE_EFFICIENCY_KM_PER_L = float(os.getenv("VEHICLE_EFFICIENCY_KM_PER_L", "14.0"))

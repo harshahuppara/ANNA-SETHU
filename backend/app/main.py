@@ -1,3 +1,4 @@
+import asyncio
 import random
 import smtplib
 import uuid
@@ -7,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import (
+    ADMIN_PASSCODE,
     BREVO_API_KEY,
     BREVO_SENDER_EMAIL,
     BREVO_SMTP_KEY,
@@ -14,6 +16,7 @@ from app.config import (
     CORS_ORIGINS,
 )
 from app.models import (
+    AdminLoginRequest,
     AiAssistRequest,
     AiAssistResponse,
     ClaimDonationRequest,
@@ -26,15 +29,20 @@ from app.models import (
     Donation,
     Incident,
     ListingStatus,
+    MarkPaidRequest,
     MatchRecommendation,
     Organization,
     OrgRole,
     RecipientNeed,
     RegisterOrgRequest,
+    RejectDeliveryRequest,
+    ResolveIncidentRequest,
     SafetyReviewRequest,
     SafetyStatus,
     SendEmailOtpRequest,
     SendOtpRequest,
+    TransportMode,
+    UpdateLocationRequest,
     VerifyEmailOtpRequest,
     VerifyOtpRequest,
     VerifyPickupOtpRequest,
@@ -119,6 +127,26 @@ async def send_email_otp(payload: SendEmailOtpRequest):
     if not BREVO_SENDER_EMAIL:
         raise HTTPException(status_code=500, detail="BREVO_SENDER_EMAIL is not configured.")
 
+    logo_url = "https://raw.githubusercontent.com/harshahuppara/ANNA-SETHU/main/frontend/public/images/anna-sethu-logo.jpg"
+    html_body = f"""
+    <div style="font-family:Arial,sans-serif;background:#f8fafc;padding:24px;">
+      <div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+        <div style="background:#059669;padding:20px;text-align:center;color:#ffffff;">
+          <img src="{logo_url}" alt="Anna Sethu" width="72" height="72" style="border-radius:50%;border:3px solid #ffffff;display:block;margin:0 auto 10px auto;" />
+          <h2 style="margin:0;font-size:20px;letter-spacing:0.5px;">ANNA SETHU</h2>
+          <p style="margin:4px 0 0 0;font-size:12px;color:#d1fae5;">Connecting Food, Nourishing Lives</p>
+        </div>
+        <div style="padding:24px;text-align:center;color:#0f172a;">
+          <p style="margin:0 0 12px 0;font-size:14px;color:#475569;">Use the 6-digit verification code below to verify your email:</p>
+          <div style="display:inline-block;background:#ecfdf5;border:2px dashed #10b981;border-radius:12px;padding:12px 28px;margin:8px 0 16px 0;">
+            <span style="font-family:monospace;font-size:28px;font-weight:bold;letter-spacing:6px;color:#047857;">{code}</span>
+          </div>
+          <p style="margin:0;font-size:12px;color:#64748b;">This code expires in 10 minutes. If you didn't request this, you can safely ignore this email.</p>
+        </div>
+      </div>
+    </div>
+    """
+
     # 1. Prefer Brevo HTTPS API (Port 443 - never blocked on Render)
     if BREVO_API_KEY:
         try:
@@ -133,6 +161,7 @@ async def send_email_otp(payload: SendEmailOtpRequest):
                         "sender": {"name": "Anna Sethu", "email": BREVO_SENDER_EMAIL},
                         "to": [{"email": email_addr}],
                         "subject": f"Anna Sethu Verification Code: {code}",
+                        "htmlContent": html_body,
                         "textContent": (
                             f"Hello,\n\nYour Anna Sethu verification OTP is: {code}\n\n"
                             "This code expires in 10 minutes.\n\nThank you,\nAnna Sethu Team"
@@ -202,6 +231,23 @@ def verify_email_otp(payload: VerifyEmailOtpRequest):
     return {"verified": True, "email": email_addr}
 
 
+@app.post("/admin/login")
+def admin_login(payload: AdminLoginRequest):
+    if payload.passcode.strip() != ADMIN_PASSCODE:
+        raise HTTPException(status_code=401, detail="Invalid Admin Passcode")
+    return {"authenticated": True}
+
+
+@app.post("/organizations/{org_id}/verify", response_model=Organization)
+def verify_organization(org_id: str, verified: bool = True):
+    org = store.organizations.get(org_id)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    org.verified = verified
+    store.sync_org(org)
+    return org
+
+
 # --- Organizations ---
 @app.get("/organizations", response_model=list[Organization])
 def list_organizations(role: OrgRole | None = None):
@@ -229,6 +275,8 @@ def register_organization(payload: RegisterOrgRequest):
                 existing.address = payload.address.strip()
             if norm_email:
                 existing.email = norm_email
+            if payload.license_id:
+                existing.license_id = payload.license_id.strip()
             if payload.avatar_url:
                 existing.avatar_url = payload.avatar_url
             store.sync_org(existing)
@@ -246,8 +294,9 @@ def register_organization(payload: RegisterOrgRequest):
         longitude=payload.longitude,
         contact_phone=payload.contact_phone,
         email=norm_email or None,
+        license_id=payload.license_id.strip() if payload.license_id else None,
         avatar_url=payload.avatar_url,
-        verified=True,
+        verified=False,
         reliability_score=0.90,
         pickup_capable=payload.pickup_capable,
         created_at=datetime.now(timezone.utc),
@@ -257,9 +306,51 @@ def register_organization(payload: RegisterOrgRequest):
     return org
 
 
+def _expire_past_deadlines() -> None:
+    """Automatically mark past-deadline donations and their pending requests as expired."""
+    with store.lock:
+        now = datetime.now(timezone.utc)
+        expired_ids: set[str] = set()
+        for don in store.donations.values():
+            if (
+                don.listing_status in (ListingStatus.available, ListingStatus.partially_claimed)
+                and don.pickup_deadline <= now
+            ):
+                don.listing_status = ListingStatus.expired
+                store.sync_donation(don)
+            if don.listing_status == ListingStatus.expired:
+                expired_ids.add(don.id)
+
+        if expired_ids:
+            for deliv in store.deliveries.values():
+                if (
+                    deliv.donation_id in expired_ids
+                    and deliv.status == DeliveryStatus.pending_approval
+                ):
+                    deliv.status = DeliveryStatus.expired
+                    deliv.decided_at = now
+                    deliv.rejection_reason = "Food post expired before donor approval"
+                    store.sync_delivery(deliv)
+
+
+async def _expiry_background_worker() -> None:
+    while True:
+        try:
+            _expire_past_deadlines()
+        except Exception:
+            pass
+        await asyncio.sleep(30)
+
+
+@app.on_event("startup")
+async def start_expiry_worker() -> None:
+    asyncio.create_task(_expiry_background_worker())
+
+
 # --- Donations ---
 @app.get("/donations", response_model=list[Donation])
 def list_donations(safety_status: SafetyStatus | None = None):
+    _expire_past_deadlines()
     items = list(store.donations.values())
     if safety_status:
         items = [d for d in items if d.safety_status == safety_status]
@@ -290,6 +381,7 @@ def create_donation(payload: CreateDonationRequest):
         category=payload.category,
         total_quantity=payload.total_quantity,
         remaining_quantity=payload.total_quantity,
+        quantity_unit=payload.quantity_unit,
         prep_time=prep_dt,
         pickup_deadline=payload.pickup_deadline,
         storage_instructions=payload.storage_instructions,
@@ -297,6 +389,9 @@ def create_donation(payload: CreateDonationRequest):
         is_discounted_sale=payload.is_discounted_sale,
         price_inr=payload.price_inr if payload.is_discounted_sale else 0.0,
         allergens=payload.allergens,
+        container_policy=payload.container_policy,
+        need_volunteer=payload.need_volunteer,
+        rider_payer=payload.rider_payer,
         safety_status=SafetyStatus.approved,
         listing_status=ListingStatus.available,
         created_at=now,
@@ -345,6 +440,7 @@ def get_donation_matches(donation_id: str):
 
 @app.post("/donations/{donation_id}/claim", response_model=Delivery)
 def claim_donation(donation_id: str, payload: ClaimDonationRequest):
+    _expire_past_deadlines()
     donation = store.donations.get(donation_id)
     if not donation:
         raise HTTPException(status_code=404, detail="Donation not found")
@@ -352,10 +448,12 @@ def claim_donation(donation_id: str, payload: ClaimDonationRequest):
         raise HTTPException(status_code=400, detail="Donation must pass demo safety review before claiming")
     if donation.listing_status not in (ListingStatus.available, ListingStatus.partially_claimed):
         raise HTTPException(status_code=400, detail="Donation is no longer available")
+    if donation.pickup_deadline <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="This food post has expired")
     if payload.quantity_claimed > donation.remaining_quantity:
         raise HTTPException(
             status_code=400,
-            detail=f"Requested {payload.quantity_claimed} exceeds remaining {donation.remaining_quantity} portions",
+            detail=f"Requested {payload.quantity_claimed} exceeds remaining {donation.remaining_quantity} {donation.quantity_unit}",
         )
 
     recipient = store.organizations.get(payload.recipient_id)
@@ -369,14 +467,21 @@ def claim_donation(donation_id: str, payload: ClaimDonationRequest):
         recipient.longitude,
     )
 
-    # Reserve quantity atomically
-    donation.remaining_quantity -= payload.quantity_claimed
-    if donation.remaining_quantity == 0:
-        donation.listing_status = ListingStatus.fully_claimed
-    else:
-        donation.listing_status = ListingStatus.partially_claimed
+    # Quantity is NOT deducted until the donor explicitly approves this request.
+    needs_rider = (
+        donation.need_volunteer
+        or payload.need_volunteer
+        or payload.transport_mode == TransportMode.volunteer_courier
+    )
+    effective_transport = (
+        TransportMode.volunteer_courier if needs_rider else payload.transport_mode
+    )
+    rider_fee = round(25.0 + road_km * 8.0, 0) if needs_rider else 0.0
+    payer = payload.rider_payer or donation.rider_payer or "donor"
+    pay_status = "unpaid" if needs_rider else "not_applicable"
 
     pickup_otp = f"FB-{random.randint(1000, 9999)}"
+    dropoff_otp = f"DR-{random.randint(1000, 9999)}"
     del_id = f"del-{uuid.uuid4().hex[:6]}"
     delivery = Delivery(
         id=del_id,
@@ -394,18 +499,64 @@ def claim_donation(donation_id: str, payload: ClaimDonationRequest):
         recipient_lng=recipient.longitude,
         quantity_claimed=payload.quantity_claimed,
         beneficiaries_count=payload.beneficiaries_count,
-        transport_mode=payload.transport_mode,
+        transport_mode=effective_transport,
+        rider_fee_inr=rider_fee,
+        rider_payer=payer,
+        payment_status=pay_status,
         pickup_otp=pickup_otp,
+        dropoff_otp=dropoff_otp,
         est_distance_km=road_km,
         est_travel_minutes=travel_mins,
         est_fuel_cost_inr=fuel_inr,
-        status=DeliveryStatus.reserved,
+        status=DeliveryStatus.pending_approval,
         created_at=datetime.now(timezone.utc),
     )
     store.deliveries[del_id] = delivery
-    store.sync_donation(donation)
     store.sync_delivery(delivery)
     return delivery
+
+
+@app.post("/deliveries/{delivery_id}/approve", response_model=Delivery)
+def approve_delivery_request(delivery_id: str):
+    _expire_past_deadlines()
+    with store.lock:
+        delivery = store.deliveries.get(delivery_id)
+        if not delivery:
+            raise HTTPException(status_code=404, detail="Request not found")
+        if delivery.status != DeliveryStatus.pending_approval:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Request cannot be approved (current status: {delivery.status.value})",
+            )
+
+        ok, err_msg = store.atomic_deduct_donation_quantity(
+            delivery.donation_id, delivery.quantity_claimed
+        )
+        if not ok:
+            raise HTTPException(status_code=400, detail=err_msg)
+
+        delivery.status = DeliveryStatus.reserved
+        delivery.decided_at = datetime.now(timezone.utc)
+        store.sync_delivery(delivery)
+        return delivery
+
+
+@app.post("/deliveries/{delivery_id}/reject", response_model=Delivery)
+def reject_delivery_request(delivery_id: str, payload: RejectDeliveryRequest):
+    with store.lock:
+        delivery = store.deliveries.get(delivery_id)
+        if not delivery:
+            raise HTTPException(status_code=404, detail="Request not found")
+        if delivery.status != DeliveryStatus.pending_approval:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Request cannot be rejected (current status: {delivery.status.value})",
+            )
+        delivery.status = DeliveryStatus.rejected
+        delivery.decided_at = datetime.now(timezone.utc)
+        delivery.rejection_reason = payload.reason
+        store.sync_delivery(delivery)
+        return delivery
 
 
 # --- Recipient Needs ---
@@ -461,9 +612,13 @@ def confirm_delivery_receipt(delivery_id: str, payload: ConfirmDeliveryRequest):
     delivery = store.deliveries.get(delivery_id)
     if not delivery:
         raise HTTPException(status_code=404, detail="Delivery not found")
+    if payload.dropoff_otp is not None and delivery.dropoff_otp != "DR-0000":
+        if delivery.dropoff_otp.strip().upper() != payload.dropoff_otp.strip().upper():
+            raise HTTPException(status_code=400, detail="Invalid drop-off handover OTP")
     delivery.portions_confirmed = payload.portions_confirmed
     delivery.rating = payload.rating
     delivery.gratitude_note = payload.gratitude_note
+    delivery.served_photo_url = payload.served_photo_url
     delivery.status = DeliveryStatus.completed
     delivery.completed_at = datetime.now(timezone.utc)
     if not delivery.picked_up_at:
@@ -509,9 +664,39 @@ def report_incident(payload: CreateIncidentRequest):
     return inc
 
 
+@app.post("/incidents/{incident_id}/resolve", response_model=Incident)
+def resolve_incident(incident_id: str, payload: ResolveIncidentRequest):
+    for inc in store.incidents:
+        if inc.id == incident_id:
+            inc.resolved = True
+            inc.resolution_notes = payload.resolution_notes
+            inc.resolved_at = datetime.now(timezone.utc)
+            store.sync_incident(inc)
+            return inc
+    raise HTTPException(status_code=404, detail="Incident not found")
+
+
+@app.post("/donations/cleanup-expired")
+def cleanup_expired_donations():
+    _expire_past_deadlines()
+    cleaned = 0
+    for d in store.donations.values():
+        if d.safety_status == SafetyStatus.rejected and d.listing_status in (
+            ListingStatus.available,
+            ListingStatus.partially_claimed,
+        ):
+            d.listing_status = ListingStatus.cancelled
+            store.sync_donation(d)
+            cleaned += 1
+        elif d.listing_status == ListingStatus.expired:
+            cleaned += 1
+    return {"cleaned_count": cleaned, "message": f"Cleaned up {cleaned} expired or rejected listings."}
+
+
 # --- Impact Analytics ---
 @app.get("/analytics/impact")
 def get_impact_analytics():
+    _expire_past_deadlines()
     donations = list(store.donations.values())
     deliveries = list(store.deliveries.values())
 
@@ -567,12 +752,47 @@ async def ai_assist_donation(payload: AiAssistRequest):
     )
 
 
+@app.post("/deliveries/{delivery_id}/location", response_model=Delivery)
+def update_delivery_location(delivery_id: str, payload: UpdateLocationRequest):
+    delivery = store.deliveries.get(delivery_id)
+    if not delivery:
+        raise HTTPException(status_code=404, detail="Delivery not found")
+    delivery.volunteer_lat = payload.lat
+    delivery.volunteer_lng = payload.lng
+    if payload.vehicle:
+        delivery.volunteer_vehicle = payload.vehicle
+    store.sync_delivery(delivery)
+    return delivery
+
+
 @app.post("/deliveries/{delivery_id}/assign-volunteer", response_model=Delivery)
-def assign_volunteer_rider(delivery_id: str, volunteer_name: str = "Student Volunteer (Demo)"):
+def assign_volunteer_rider(
+    delivery_id: str,
+    volunteer_name: str = "Student Volunteer (Demo)",
+    volunteer_upi_id: str = "",
+):
     delivery = store.deliveries.get(delivery_id)
     if not delivery:
         raise HTTPException(status_code=404, detail="Delivery not found")
     delivery.volunteer_name = volunteer_name
-    delivery.transport_mode = "volunteer_courier"
+    if volunteer_upi_id.strip():
+        delivery.volunteer_upi_id = volunteer_upi_id.strip()
+    delivery.transport_mode = TransportMode.volunteer_courier
+    if delivery.rider_fee_inr <= 0:
+        delivery.rider_fee_inr = round(25.0 + delivery.est_distance_km * 8.0, 0)
+        delivery.payment_status = "unpaid"
+    store.sync_delivery(delivery)
+    return delivery
+
+
+@app.post("/deliveries/{delivery_id}/mark-paid", response_model=Delivery)
+def mark_delivery_paid(delivery_id: str, payload: MarkPaidRequest):
+    delivery = store.deliveries.get(delivery_id)
+    if not delivery:
+        raise HTTPException(status_code=404, detail="Delivery not found")
+    if payload.payment_method not in ("paid_upi", "paid_cash"):
+        raise HTTPException(status_code=400, detail="Invalid payment method")
+    delivery.payment_status = payload.payment_method
+    delivery.paid_at = datetime.now(timezone.utc)
     store.sync_delivery(delivery)
     return delivery

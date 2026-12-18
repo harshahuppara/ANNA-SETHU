@@ -7,6 +7,7 @@ import type {
   MatchRecommendation,
   Organization,
   OrgRole,
+  RecipientNeed,
   TransportMode,
 } from "./types";
 
@@ -58,6 +59,7 @@ export const api = {
     longitude: number;
     contact_phone: string;
     email?: string;
+    license_id?: string;
     avatar_url?: string;
     pickup_capable: boolean;
   }) =>
@@ -65,12 +67,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  adminLogin: (passcode: string) =>
+    request<{ authenticated: boolean }>("/admin/login", {
+      method: "POST",
+      body: JSON.stringify({ passcode }),
+    }),
+  verifyOrganization: (orgId: string, verified: boolean) =>
+    request<Organization>(`/organizations/${orgId}/verify?verified=${verified}`, {
+      method: "POST",
+    }),
   getDonations: () => request<Donation[]>("/donations"),
   createDonation: (payload: {
     donor_id: string;
     food_name: string;
     category: FoodCategory;
     total_quantity: number;
+    quantity_unit?: string;
     hours_since_prep?: number;
     pickup_deadline: string;
     storage_instructions: string;
@@ -79,6 +91,9 @@ export const api = {
     is_discounted_sale?: boolean;
     price_inr?: number;
     allergens?: string;
+    container_policy?: string;
+    need_volunteer?: boolean;
+    rider_payer?: "donor" | "recipient";
   }) =>
     request<Donation>("/donations", {
       method: "POST",
@@ -106,6 +121,8 @@ export const api = {
       quantity_claimed: number;
       beneficiaries_count: number;
       transport_mode: TransportMode;
+      need_volunteer?: boolean;
+      rider_payer?: "donor" | "recipient";
     }
   ) =>
     request<Delivery>(`/donations/${donationId}/claim`, {
@@ -113,6 +130,15 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getDeliveries: () => request<Delivery[]>("/deliveries"),
+  approveDeliveryRequest: (deliveryId: string) =>
+    request<Delivery>(`/deliveries/${deliveryId}/approve`, {
+      method: "POST",
+    }),
+  rejectDeliveryRequest: (deliveryId: string, reason = "Declined by donor") =>
+    request<Delivery>(`/deliveries/${deliveryId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
   verifyPickupOtp: (deliveryId: string, otp: string) =>
     request<Delivery>(`/deliveries/${deliveryId}/pickup`, {
       method: "POST",
@@ -122,11 +148,33 @@ export const api = {
     deliveryId: string,
     portions_confirmed: number,
     rating?: number,
-    gratitude_note?: string
+    gratitude_note?: string,
+    served_photo_url?: string,
+    dropoff_otp?: string
   ) =>
     request<Delivery>(`/deliveries/${deliveryId}/confirm`, {
       method: "POST",
-      body: JSON.stringify({ portions_confirmed, rating, gratitude_note }),
+      body: JSON.stringify({
+        portions_confirmed,
+        rating,
+        gratitude_note,
+        served_photo_url,
+        dropoff_otp,
+      }),
+    }),
+  getNeeds: () => request<RecipientNeed[]>("/needs"),
+  createNeed: (payload: {
+    recipient_id: string;
+    category_preference?: FoodCategory | null;
+    quantity_needed: number;
+    beneficiaries_count: number;
+    urgency_level: number;
+    needed_by: string;
+    pickup_capable: boolean;
+  }) =>
+    request<RecipientNeed>("/needs", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   getIncidents: () => request<Incident[]>("/incidents"),
   reportIncident: (payload: {
@@ -139,6 +187,15 @@ export const api = {
     request<Incident>("/incidents", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  resolveIncident: (incidentId: string, resolution_notes: string) =>
+    request<Incident>(`/incidents/${incidentId}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ resolution_notes }),
+    }),
+  cleanupExpiredDonations: () =>
+    request<{ cleaned_count: number; message: string }>("/donations/cleanup-expired", {
+      method: "POST",
     }),
   getImpact: () => request<ImpactAnalytics>("/analytics/impact"),
   aiAssistDonation: (hint: string, image_name?: string, image_base64?: string) =>
@@ -153,11 +210,26 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ hint, image_name, image_base64 }),
     }),
-  assignVolunteer: (deliveryId: string, volunteerName: string) =>
+  assignVolunteer: (deliveryId: string, volunteerName: string, volunteerUpiId = "") =>
     request<Delivery>(
       `/deliveries/${deliveryId}/assign-volunteer?volunteer_name=${encodeURIComponent(
         volunteerName
-      )}`,
+      )}&volunteer_upi_id=${encodeURIComponent(volunteerUpiId)}`,
       { method: "POST" }
     ),
+  markDeliveryPaid: (deliveryId: string, payment_method: "paid_upi" | "paid_cash") =>
+    request<Delivery>(`/deliveries/${deliveryId}/mark-paid`, {
+      method: "POST",
+      body: JSON.stringify({ payment_method }),
+    }),
+  updateDeliveryLocation: (
+    deliveryId: string,
+    lat: number,
+    lng: number,
+    vehicle?: string
+  ) =>
+    request<Delivery>(`/deliveries/${deliveryId}/location`, {
+      method: "POST",
+      body: JSON.stringify({ lat, lng, vehicle }),
+    }),
 };

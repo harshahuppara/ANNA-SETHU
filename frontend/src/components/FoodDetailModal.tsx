@@ -103,9 +103,17 @@ export function FoodDetailModal({
                 </h2>
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-3 text-xs font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                  {donation.remaining_quantity} / {donation.total_quantity}{" "}
+                  {donation.quantity_unit || "portions"} left
+                </span>
                 <span className="inline-flex items-center gap-1 text-amber-700">
                   <Clock className="h-3.5 w-3.5" />
-                  {formatPrepAgo(donation.prep_time)}
+                  {formatPrepAgo(donation.prep_time)} • Expires{" "}
+                  {new Date(donation.pickup_deadline).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Utensils className="h-3.5 w-3.5 text-emerald-600" />
@@ -132,9 +140,14 @@ export function FoodDetailModal({
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
-            <p className="font-bold text-slate-800">Storage &amp; Food Notes</p>
-            <p className="mt-0.5 text-slate-600">{donation.storage_instructions}</p>
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1">
+            <p className="font-bold text-slate-800">Storage &amp; Container Policy</p>
+            <p className="text-slate-600">{donation.storage_instructions}</p>
+            <p className="font-semibold text-emerald-700">
+              {donation.container_policy === "return_next_day"
+                ? "Container Policy: Packed in Steel Vessels (Return Next Day)"
+                : "Container Policy: Bring Your Own Containers"}
+            </p>
           </div>
 
           {/* Live Route Map between Donor and Recipient */}

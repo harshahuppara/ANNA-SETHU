@@ -4,6 +4,7 @@ import {
   Building2,
   Camera,
   Check,
+  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
@@ -19,6 +20,7 @@ interface AdminDashboardProps {
   organizations: Organization[];
   deliveries: Delivery[];
   incidents: Incident[];
+  onLogout: () => void;
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
 }
@@ -28,6 +30,7 @@ export function AdminDashboard({
   organizations,
   deliveries,
   incidents,
+  onLogout,
   onRefresh,
   onToast,
 }: AdminDashboardProps) {
@@ -47,8 +50,34 @@ export function AdminDashboard({
 
   const [incReason, setIncReason] = useState("");
   const [incNotes, setIncNotes] = useState("");
+  const [resolveNotes, setResolveNotes] = useState<Record<string, string>>({});
+  const [cleaningUp, setCleaningUp] = useState(false);
 
   const pendingDonations = donations.filter((d) => d.safety_status === "pending_review");
+
+  const handleCleanupExpired = async () => {
+    setCleaningUp(true);
+    try {
+      const res = await api.cleanupExpiredDonations();
+      onToast(res.message);
+      await onRefresh();
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Cleanup failed");
+    } finally {
+      setCleaningUp(false);
+    }
+  };
+
+  const handleResolveIncident = async (id: string) => {
+    const note = (resolveNotes[id] || "").trim() || "Resolved by Food Safety Admin";
+    try {
+      await api.resolveIncident(id, note);
+      onToast("Incident marked as resolved.");
+      await onRefresh();
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Could not resolve incident");
+    }
+  };
 
   const handleReview = async (id: string, approved: boolean) => {
     try {
@@ -173,16 +202,26 @@ export function AdminDashboard({
               </p>
             </div>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-            <Camera className="h-3.5 w-3.5 text-slate-700" />
-            Change Photo
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleAdminAvatar}
-              className="hidden"
-            />
-          </label>
+          <div className="flex items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+              <Camera className="h-3.5 w-3.5 text-slate-700" />
+              Change Photo
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleAdminAvatar}
+                className="hidden"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Lock Admin
+            </button>
+          </div>
         </div>
 
         {tab === "safety" && (
@@ -196,9 +235,19 @@ export function AdminDashboard({
                   Verify hygiene, temperature, and sealed packaging checks.
                 </p>
               </div>
-              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-                {pendingDonations.length} Pending
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCleanupExpired}
+                  disabled={cleaningUp}
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                >
+                  {cleaningUp ? "Cleaning..." : "Cleanup Expired / Rejected"}
+                </button>
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                  {pendingDonations.length} Pending
+                </span>
+              </div>
             </div>
 
             {pendingDonations.length === 0 ? (
@@ -262,7 +311,9 @@ export function AdminDashboard({
                 <tr className="border-b border-slate-200 text-slate-500">
                   <th className="py-2 pr-4">Name</th>
                   <th className="py-2 pr-4">Role</th>
+                  <th className="py-2 pr-4">FSSAI / NGO ID</th>
                   <th className="py-2 pr-4">Location</th>
+                  <th className="py-2 pr-4">Verification</th>
                   <th className="py-2 pr-4">Contact</th>
                 </tr>
               </thead>
@@ -283,8 +334,32 @@ export function AdminDashboard({
                         {org.role}
                       </span>
                     </td>
+                    <td className="py-2.5 pr-4 font-mono text-[11px] text-slate-600">
+                      {org.license_id || "Not provided"}
+                    </td>
                     <td className="py-2.5 pr-4 text-slate-600">
                       {org.address}, {org.city}
+                    </td>
+                    <td className="py-2.5 pr-4">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.verifyOrganization(org.id, !org.verified);
+                          onToast(
+                            !org.verified
+                              ? `Verified ${org.name}!`
+                              : `Revoked verification for ${org.name}.`
+                          );
+                          await onRefresh();
+                        }}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
+                          org.verified
+                            ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                            : "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                        }`}
+                      >
+                        {org.verified ? "Verified (Click to Revoke)" : "Pending — Verify"}
+                      </button>
                     </td>
                     <td className="py-2.5 pr-4">
                       <ContactActions
@@ -354,13 +429,56 @@ export function AdminDashboard({
               {incidents.map((inc) => (
                 <div
                   key={inc.id}
-                  className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 text-xs"
+                  className={`rounded-xl border p-3 text-xs space-y-2 ${
+                    inc.resolved
+                      ? "border-emerald-200 bg-emerald-50/50"
+                      : "border-amber-200 bg-amber-50/50"
+                  }`}
                 >
-                  <p className="font-bold text-slate-900">{inc.reason}</p>
-                  <p className="text-slate-600">{inc.notes}</p>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Reported by: {inc.reported_by}
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-slate-900">{inc.reason}</p>
+                      <p className="text-slate-600">{inc.notes}</p>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Reported by: {inc.reported_by}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                        inc.resolved
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {inc.resolved ? "Resolved" : "Open"}
+                    </span>
+                  </div>
+                  {inc.resolved ? (
+                    <p className="rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800">
+                      Resolution: {inc.resolution_notes}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <input
+                        value={resolveNotes[inc.id] || ""}
+                        onChange={(e) =>
+                          setResolveNotes((prev) => ({
+                            ...prev,
+                            [inc.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Resolution note (e.g., Donor contacted & resolved)..."
+                        className="flex-1 min-w-[180px] rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-xs focus:border-emerald-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleResolveIncident(inc.id)}
+                        className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        Resolve Incident
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

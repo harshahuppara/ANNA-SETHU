@@ -14,6 +14,14 @@ interface DualMapViewProps {
   organizations: Organization[];
   selectedOrigin?: RoutePoint | null;
   selectedDestination?: RoutePoint | null;
+  multiStops?: RoutePoint[];
+  liveVehicle?: {
+    lat: number;
+    lng: number;
+    vehicle: "bike" | "auto" | "van";
+    label?: string;
+  } | null;
+  onRouteCoords?: (coords: [number, number][]) => void;
   routeSummary?: {
     distanceKm: number;
     travelMins: number;
@@ -45,12 +53,16 @@ export function DualMapView({
   organizations,
   selectedOrigin,
   selectedDestination,
+  multiStops,
+  liveVehicle,
+  onRouteCoords,
   routeSummary,
   onSelectOrg,
   heightClass = "h-[400px]",
 }: DualMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletMapRef = useRef<L.Map | null>(null);
+  const vehicleMarkerRef = useRef<L.Marker | null>(null);
   const [mapMode, setMapMode] = useState<"google" | "voyager">("voyager");
   const [satellite, setSatellite] = useState(false);
   const [liveRoute, setLiveRoute] = useState<{
@@ -199,23 +211,28 @@ export function DualMapView({
         marker.on("click", () => onSelectOrg?.(org));
       });
 
-      // Draw actual shortest road route via OSRM (with fallback to geodesic line)
-      if (selectedOrigin && selectedDestination) {
-        let coords: [number, number][] = [
-          [selectedOrigin.lat, selectedOrigin.lng],
-          [selectedDestination.lat, selectedDestination.lng],
-        ];
+      // Draw actual shortest road route via OSRM (supports multi-stop pooled routes!)
+      const activePoints: RoutePoint[] =
+        multiStops && multiStops.length >= 2
+          ? multiStops
+          : selectedOrigin && selectedDestination
+          ? [selectedOrigin, selectedDestination]
+          : [];
+
+      if (activePoints.length >= 2) {
+        let coords: [number, number][] = activePoints.map((p) => [p.lat, p.lng]);
         let computed =
           routeSummary ||
           estimateRoadRoute(
-            selectedOrigin.lat,
-            selectedOrigin.lng,
-            selectedDestination.lat,
-            selectedDestination.lng
+            activePoints[0].lat,
+            activePoints[0].lng,
+            activePoints[activePoints.length - 1].lat,
+            activePoints[activePoints.length - 1].lng
           );
 
         try {
-          const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${selectedOrigin.lng},${selectedOrigin.lat};${selectedDestination.lng},${selectedDestination.lat}?overview=full&geometries=geojson`;
+          const coordStr = activePoints.map((p) => `${p.lng},${p.lat}`).join(";");
+          const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
           const resp = await fetch(osrmUrl);
           if (resp.ok && !cancelled) {
             const data = await resp.json();
@@ -236,6 +253,7 @@ export function DualMapView({
 
         if (cancelled) return;
         setLiveRoute(computed);
+        onRouteCoords?.(coords);
 
         // White outer casing + Google-blue route line
         L.polyline(coords, {
@@ -275,6 +293,10 @@ export function DualMapView({
 
     return () => {
       cancelled = true;
+      if (vehicleMarkerRef.current) {
+        vehicleMarkerRef.current.remove();
+        vehicleMarkerRef.current = null;
+      }
       if (leafletMapRef.current) {
         leafletMapRef.current.remove();
         leafletMapRef.current = null;
@@ -284,12 +306,65 @@ export function DualMapView({
     organizations,
     selectedOrigin,
     selectedDestination,
+    multiStops,
     routeSummary,
     googleApiKey,
     cartoApiKey,
     satellite,
     onSelectOrg,
+    onRouteCoords,
   ]);
+
+  // Smoothly update moving vehicle marker without re-rendering the map
+  useEffect(() => {
+    const map = leafletMapRef.current;
+    if (!map) return;
+
+    if (!liveVehicle) {
+      if (vehicleMarkerRef.current) {
+        vehicleMarkerRef.current.remove();
+        vehicleMarkerRef.current = null;
+      }
+      return;
+    }
+
+    const bg =
+      liveVehicle.vehicle === "bike"
+        ? "#059669"
+        : liveVehicle.vehicle === "auto"
+        ? "#d97706"
+        : "#2563eb";
+    const glyph =
+      liveVehicle.vehicle === "bike"
+        ? "BIKE"
+        : liveVehicle.vehicle === "auto"
+        ? "AUTO"
+        : "VAN";
+
+    const icon = L.divIcon({
+      className: "live-vehicle-marker",
+      html: `<div style="position:relative;display:flex;align-items:center;justify-content:center;">
+        <div style="position:absolute;width:44px;height:44px;border-radius:9999px;background:${bg};opacity:0.25;"></div>
+        <div style="position:relative;background:${bg};color:#ffffff;padding:4px 8px;border-radius:9999px;font-size:10px;font-weight:800;border:2.5px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.35);white-space:nowrap;">${glyph}</div>
+      </div>`,
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+    });
+
+    if (vehicleMarkerRef.current) {
+      vehicleMarkerRef.current.setLatLng([liveVehicle.lat, liveVehicle.lng]);
+      vehicleMarkerRef.current.setIcon(icon);
+    } else {
+      const marker = L.marker([liveVehicle.lat, liveVehicle.lng], {
+        icon,
+        zIndexOffset: 1000,
+      }).addTo(map);
+      if (liveVehicle.label) {
+        marker.bindTooltip(liveVehicle.label, { direction: "top" });
+      }
+      vehicleMarkerRef.current = marker;
+    }
+  }, [liveVehicle]);
 
   const gmapsDirectionsUrl =
     selectedOrigin && selectedDestination
@@ -332,12 +407,16 @@ export function DualMapView({
 
       <div ref={containerRef} className={`w-full ${heightClass}`} />
 
-      {liveRoute && selectedOrigin && selectedDestination && (
+      {liveRoute &&
+        ((multiStops && multiStops.length >= 2) ||
+          (selectedOrigin && selectedDestination)) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-blue-100 bg-blue-50/70 px-4 py-2.5 text-xs">
           <div className="flex items-center gap-2 font-semibold text-slate-900">
             <Navigation className="h-4 w-4 text-blue-600" />
             <span>
-              {selectedOrigin.label} → {selectedDestination.label}
+              {multiStops && multiStops.length >= 2
+                ? multiStops.map((s) => s.label).join(" → ")
+                : `${selectedOrigin?.label} → ${selectedDestination?.label}`}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 font-medium text-slate-700">

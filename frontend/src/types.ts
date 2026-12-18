@@ -24,9 +24,12 @@ export type TransportMode =
   | "volunteer_courier";
 
 export type DeliveryStatus =
+  | "pending_approval"
   | "reserved"
   | "picked_up"
   | "completed"
+  | "rejected"
+  | "expired"
   | "cancelled"
   | "failed";
 
@@ -41,6 +44,7 @@ export interface Organization {
   longitude: number;
   contact_phone: string;
   email?: string | null;
+  license_id?: string | null;
   avatar_url?: string | null;
   verified: boolean;
   reliability_score: number;
@@ -60,6 +64,7 @@ export interface Donation {
   category: FoodCategory;
   total_quantity: number;
   remaining_quantity: number;
+  quantity_unit?: string;
   prep_time: string;
   pickup_deadline: string;
   storage_instructions: string;
@@ -67,6 +72,9 @@ export interface Donation {
   is_discounted_sale: boolean;
   price_inr: number;
   allergens?: string;
+  container_policy?: "bring_own" | "return_next_day" | string;
+  need_volunteer?: boolean;
+  rider_payer?: "donor" | "recipient" | string;
   safety_status: SafetyStatus;
   listing_status: ListingStatus;
   created_at: string;
@@ -117,16 +125,41 @@ export interface Delivery {
   portions_confirmed?: number | null;
   transport_mode: TransportMode;
   volunteer_name?: string | null;
+  volunteer_lat?: number | null;
+  volunteer_lng?: number | null;
+  volunteer_vehicle?: string | null;
+  volunteer_upi_id?: string | null;
+  rider_fee_inr?: number;
+  rider_payer?: "donor" | "recipient" | string;
+  payment_status?: "unpaid" | "paid_upi" | "paid_cash" | "not_applicable" | string;
+  paid_at?: string | null;
   pickup_otp: string;
+  dropoff_otp?: string;
   est_distance_km: number;
   est_travel_minutes: number;
   est_fuel_cost_inr: number;
   status: DeliveryStatus;
   rating?: number | null;
   gratitude_note?: string | null;
+  served_photo_url?: string | null;
   created_at: string;
+  decided_at?: string | null;
+  rejection_reason?: string | null;
   picked_up_at?: string | null;
   completed_at?: string | null;
+}
+
+export interface RecipientNeed {
+  id: string;
+  recipient_id: string;
+  recipient_name: string;
+  category_preference?: FoodCategory | null;
+  quantity_needed: number;
+  beneficiaries_count: number;
+  urgency_level: number;
+  needed_by: string;
+  pickup_capable: boolean;
+  created_at: string;
 }
 
 export interface Incident {
@@ -136,6 +169,9 @@ export interface Incident {
   reported_by: string;
   reason: string;
   notes: string;
+  resolved?: boolean;
+  resolution_notes?: string | null;
+  resolved_at?: string | null;
   created_at: string;
 }
 

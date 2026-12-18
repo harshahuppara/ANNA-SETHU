@@ -51,9 +51,12 @@ class TransportMode(str, Enum):
 
 
 class DeliveryStatus(str, Enum):
+    pending_approval = "pending_approval"
     reserved = "reserved"
     picked_up = "picked_up"
     completed = "completed"
+    rejected = "rejected"
+    expired = "expired"
     cancelled = "cancelled"
     failed = "failed"
 
@@ -69,6 +72,7 @@ class Organization(BaseModel):
     longitude: float
     contact_phone: str
     email: Optional[str] = None
+    license_id: Optional[str] = None
     avatar_url: Optional[str] = None
     verified: bool = True
     reliability_score: float = 0.92
@@ -104,6 +108,7 @@ class RegisterOrgRequest(BaseModel):
     longitude: float
     contact_phone: str = Field(..., min_length=8, max_length=16)
     email: Optional[str] = None
+    license_id: Optional[str] = None
     avatar_url: Optional[str] = None
     pickup_capable: bool = True
 
@@ -120,6 +125,7 @@ class Donation(BaseModel):
     category: FoodCategory
     total_quantity: int
     remaining_quantity: int
+    quantity_unit: str = "portions"
     prep_time: datetime
     pickup_deadline: datetime
     storage_instructions: str
@@ -127,6 +133,9 @@ class Donation(BaseModel):
     is_discounted_sale: bool = False
     price_inr: float = 0.0
     allergens: str = "None specified"
+    container_policy: str = "bring_own"
+    need_volunteer: bool = False
+    rider_payer: str = "donor"
     safety_status: SafetyStatus = SafetyStatus.approved
     listing_status: ListingStatus = ListingStatus.available
     created_at: datetime
@@ -137,6 +146,7 @@ class CreateDonationRequest(BaseModel):
     food_name: str = Field(..., min_length=2)
     category: FoodCategory
     total_quantity: int = Field(..., gt=0, le=5000)
+    quantity_unit: str = "portions"
     hours_since_prep: float = Field(1.0, ge=0.0, le=72.0)
     prep_time: Optional[datetime] = None
     pickup_deadline: datetime
@@ -146,6 +156,9 @@ class CreateDonationRequest(BaseModel):
     is_discounted_sale: bool = False
     price_inr: float = Field(0.0, ge=0.0)
     allergens: str = "None specified"
+    container_policy: str = "bring_own"
+    need_volunteer: bool = False
+    rider_payer: str = "donor"
 
 
 class RecipientNeed(BaseModel):
@@ -210,6 +223,8 @@ class ClaimDonationRequest(BaseModel):
     quantity_claimed: int = Field(..., gt=0)
     beneficiaries_count: int = Field(..., gt=0)
     transport_mode: TransportMode = TransportMode.recipient_pickup
+    need_volunteer: bool = False
+    rider_payer: Optional[str] = None
 
 
 class Delivery(BaseModel):
@@ -231,26 +246,58 @@ class Delivery(BaseModel):
     portions_confirmed: Optional[int] = None
     transport_mode: TransportMode
     volunteer_name: Optional[str] = None
+    volunteer_lat: Optional[float] = None
+    volunteer_lng: Optional[float] = None
+    volunteer_vehicle: Optional[str] = None
+    volunteer_upi_id: Optional[str] = None
+    rider_fee_inr: float = 0.0
+    rider_payer: str = "donor"
+    payment_status: str = "unpaid"
+    paid_at: Optional[datetime] = None
     pickup_otp: str
+    dropoff_otp: str = "DR-0000"
     est_distance_km: float
     est_travel_minutes: int
     est_fuel_cost_inr: float
     status: DeliveryStatus = DeliveryStatus.reserved
     rating: Optional[int] = None
     gratitude_note: Optional[str] = None
+    served_photo_url: Optional[str] = None
     created_at: datetime
+    decided_at: Optional[datetime] = None
+    rejection_reason: Optional[str] = None
     picked_up_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
+
+
+class RejectDeliveryRequest(BaseModel):
+    reason: str = "Declined by donor"
 
 
 class VerifyPickupOtpRequest(BaseModel):
     otp: str
 
 
+class UpdateLocationRequest(BaseModel):
+    lat: float
+    lng: float
+    vehicle: Optional[str] = None
+
+
+class MarkPaidRequest(BaseModel):
+    payment_method: str = "paid_upi"
+
+
+class AdminLoginRequest(BaseModel):
+    passcode: str
+
+
 class ConfirmDeliveryRequest(BaseModel):
     portions_confirmed: int = Field(..., gt=0)
     rating: Optional[int] = Field(None, ge=1, le=5)
     gratitude_note: Optional[str] = None
+    served_photo_url: Optional[str] = None
+    dropoff_otp: Optional[str] = None
 
 
 class Incident(BaseModel):
@@ -260,7 +307,14 @@ class Incident(BaseModel):
     reported_by: str
     reason: str
     notes: str
+    resolved: bool = False
+    resolution_notes: Optional[str] = None
+    resolved_at: Optional[datetime] = None
     created_at: datetime
+
+
+class ResolveIncidentRequest(BaseModel):
+    resolution_notes: str = "Resolved by Food Safety Admin"
 
 
 class CreateIncidentRequest(BaseModel):
