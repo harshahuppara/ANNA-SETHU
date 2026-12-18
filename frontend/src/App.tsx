@@ -140,7 +140,7 @@ export function App() {
   const alertCount = urgentRiderCount + activeFoodCount;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 md:pb-10">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 pb-20 md:pb-10">
       {/* Top Emerald Utility Strip + Language Toggle */}
       <div className="bg-emerald-700 text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-xs">
@@ -183,9 +183,9 @@ export function App() {
       </div>
 
       {/* Main Header + LARGE Top Role Board */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-        <div className="mx-auto max-w-7xl px-4 py-3 space-y-3">
-          <div className="flex items-center justify-between gap-3">
+      <header className="md:sticky md:top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
+        <div className="mx-auto max-w-7xl px-3 sm:px-4 py-2.5 sm:py-3 space-y-2.5 sm:space-y-3">
+          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
             <button
               onClick={() => setView("landing")}
               className="flex items-center gap-2.5 text-left"
@@ -193,10 +193,10 @@ export function App() {
               <img
                 src="/images/anna-sethu-logo.jpg"
                 alt="Anna Sethu Logo"
-                className="h-11 w-11 rounded-full object-cover border-2 border-emerald-500 shadow-sm"
+                className="h-9 w-9 sm:h-11 sm:w-11 rounded-full object-cover border-2 border-emerald-500 shadow-sm"
               />
               <div>
-                <span className="text-xl font-extrabold tracking-tight text-slate-900">
+                <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
                   Anna Sethu
                 </span>
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-600">
@@ -205,10 +205,10 @@ export function App() {
               </div>
             </button>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
               <button
                 onClick={() => setView("landing")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold transition ${
                   view === "landing"
                     ? "bg-slate-900 text-white"
                     : "text-slate-600 hover:bg-slate-100"
@@ -219,7 +219,7 @@ export function App() {
               </button>
               <button
                 onClick={() => setView("volunteer")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold transition ${
                   view === "volunteer"
                     ? "bg-emerald-600 text-white"
                     : "text-slate-600 hover:bg-slate-100"
@@ -233,7 +233,7 @@ export function App() {
                   setView(urgentRiderCount > 0 ? "volunteer" : "recipient")
                 }
                 title={`${activeFoodCount} active food lots • ${urgentRiderCount} runs needing a volunteer rider`}
-                className="relative inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 transition"
+                className="shrink-0 relative inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 transition"
               >
                 <Bell className="h-3.5 w-3.5 text-amber-600" />
                 <span>{t.alertsBtn}</span>
@@ -245,7 +245,7 @@ export function App() {
               </button>
               <button
                 onClick={() => setView("impact")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold transition ${
                   view === "impact"
                     ? "bg-slate-900 text-white"
                     : "text-slate-600 hover:bg-slate-100"
@@ -256,7 +256,7 @@ export function App() {
               </button>
               <button
                 onClick={() => setRegisterOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition"
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {t.registerOrgBtn}
@@ -265,28 +265,28 @@ export function App() {
           </div>
 
           {/* LARGE TOP ROLE BOARD: Donor | Recipient | Admin */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
             <button
               onClick={() => setView("donor")}
-              className={`flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition ${
+              className={`flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 rounded-2xl border-2 p-2 sm:p-3 text-center sm:text-left transition ${
                 view === "donor"
                   ? "border-emerald-600 bg-emerald-600 text-white shadow-md"
                   : "border-slate-200 bg-slate-50 text-slate-800 hover:border-emerald-300 hover:bg-emerald-50/50"
               }`}
             >
               <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                className={`flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl ${
                   view === "donor" ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-700"
                 }`}
               >
-                <Utensils className="h-5 w-5" />
+                <Utensils className="h-4 w-4 sm:h-5 sm:w-5" />
               </span>
-              <div className="min-w-0">
-                <p className="text-sm font-extrabold tracking-tight sm:text-base">
+              <div className="min-w-0 w-full">
+                <p className="truncate text-xs font-extrabold tracking-tight sm:text-base">
                   {t.donorBoard}
                 </p>
                 <p
-                  className={`truncate text-[11px] ${
+                  className={`hidden sm:block truncate text-[11px] ${
                     view === "donor" ? "text-emerald-100" : "text-slate-500"
                   }`}
                 >
@@ -297,25 +297,25 @@ export function App() {
 
             <button
               onClick={() => setView("recipient")}
-              className={`flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition ${
+              className={`flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 rounded-2xl border-2 p-2 sm:p-3 text-center sm:text-left transition ${
                 view === "recipient"
                   ? "border-blue-600 bg-blue-600 text-white shadow-md"
                   : "border-slate-200 bg-slate-50 text-slate-800 hover:border-blue-300 hover:bg-blue-50/50"
               }`}
             >
               <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                className={`flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl ${
                   view === "recipient" ? "bg-white/20 text-white" : "bg-blue-100 text-blue-700"
                 }`}
               >
-                <HeartHandshake className="h-5 w-5" />
+                <HeartHandshake className="h-4 w-4 sm:h-5 sm:w-5" />
               </span>
-              <div className="min-w-0">
-                <p className="text-sm font-extrabold tracking-tight sm:text-base">
+              <div className="min-w-0 w-full">
+                <p className="truncate text-xs font-extrabold tracking-tight sm:text-base">
                   {t.recipientBoard}
                 </p>
                 <p
-                  className={`truncate text-[11px] ${
+                  className={`hidden sm:block truncate text-[11px] ${
                     view === "recipient" ? "text-blue-100" : "text-slate-500"
                   }`}
                 >
@@ -326,25 +326,25 @@ export function App() {
 
             <button
               onClick={() => setView("admin")}
-              className={`flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition ${
+              className={`flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 rounded-2xl border-2 p-2 sm:p-3 text-center sm:text-left transition ${
                 view === "admin"
                   ? "border-slate-900 bg-slate-900 text-white shadow-md"
                   : "border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-400 hover:bg-slate-100"
               }`}
             >
               <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                className={`flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl ${
                   view === "admin" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-700"
                 }`}
               >
-                <ShieldCheck className="h-5 w-5" />
+                <ShieldCheck className="h-4 w-4 sm:h-5 sm:w-5" />
               </span>
-              <div className="min-w-0">
-                <p className="text-sm font-extrabold tracking-tight sm:text-base">
+              <div className="min-w-0 w-full">
+                <p className="truncate text-xs font-extrabold tracking-tight sm:text-base">
                   {t.adminBoard}
                 </p>
                 <p
-                  className={`truncate text-[11px] ${
+                  className={`hidden sm:block truncate text-[11px] ${
                     view === "admin" ? "text-slate-300" : "text-slate-500"
                   }`}
                 >
