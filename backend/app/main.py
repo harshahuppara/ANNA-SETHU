@@ -1,5 +1,8 @@
 import asyncio
+import hashlib
+import hmac
 import random
+import secrets
 import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -16,6 +19,7 @@ from app.config import (
     CORS_ORIGINS,
 )
 from app.models import (
+    AccountStatus,
     AdminLoginRequest,
     AiAssistRequest,
     AiAssistResponse,
@@ -29,6 +33,7 @@ from app.models import (
     Donation,
     Incident,
     ListingStatus,
+    LoginRequest,
     MarkPaidRequest,
     MatchRecommendation,
     Organization,
@@ -37,6 +42,7 @@ from app.models import (
     RegisterOrgRequest,
     RejectDeliveryRequest,
     ResolveIncidentRequest,
+    ReviewRegistrationRequest,
     SafetyReviewRequest,
     SafetyStatus,
     SendEmailOtpRequest,
@@ -238,20 +244,97 @@ def admin_login(payload: AdminLoginRequest):
     return {"authenticated": True}
 
 
+def _hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
+    return f"{salt}${dk.hex()}"
+
+
+def _verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        salt, expected_hex = stored_hash.split("$", 1)
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
+        return hmac.compare_digest(dk.hex(), expected_hex)
+    except Exception:
+        return False
+
+
+def _public_org(org: Organization) -> Organization:
+    return org.model_copy(update={"password_hash": None})
+
+
+@app.post("/auth/login", response_model=Organization)
+def login_organization(payload: LoginRequest):
+    uname = payload.username.strip().lower()
+    org = next(
+        (o for o in store.organizations.values() if (o.username or "").strip().lower() == uname),
+        None,
+    )
+    if not org or not org.password_hash or not _verify_password(payload.password, org.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+
+    if payload.role and org.role != payload.role:
+        raise HTTPException(
+            status_code=403,
+            detail=f"This account is registered as a {org.role.value}, not {payload.role.value}.",
+        )
+
+    if org.account_status == AccountStatus.PENDING_ADMIN_APPROVAL:
+        raise HTTPException(
+            status_code=403,
+            detail="Your registration is pending Admin approval. Please wait for approval before logging in.",
+        )
+    if org.account_status == AccountStatus.REJECTED:
+        note = f" Reason: {org.admin_review_notes}" if org.admin_review_notes else ""
+        raise HTTPException(
+            status_code=403,
+            detail=f"Your registration was rejected by Admin.{note}",
+        )
+    if org.account_status == AccountStatus.NEEDS_CORRECTION:
+        note = f" Admin note: {org.admin_review_notes}" if org.admin_review_notes else ""
+        raise HTTPException(
+            status_code=403,
+            detail=f"Admin requested corrections to your registration.{note}",
+        )
+    if org.account_status == AccountStatus.SUSPENDED:
+        raise HTTPException(
+            status_code=403,
+            detail="Your account has been suspended by Admin.",
+        )
+    if org.account_status != AccountStatus.APPROVED:
+        raise HTTPException(status_code=403, detail="Account is not active.")
+
+    return _public_org(org)
+
+
 @app.post("/organizations/{org_id}/verify", response_model=Organization)
 def verify_organization(org_id: str, verified: bool = True):
     org = store.organizations.get(org_id)
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
     org.verified = verified
+    org.account_status = AccountStatus.APPROVED if verified else AccountStatus.SUSPENDED
     store.sync_org(org)
-    return org
+    return _public_org(org)
+
+
+@app.post("/organizations/{org_id}/review-registration", response_model=Organization)
+def review_organization_registration(org_id: str, payload: ReviewRegistrationRequest):
+    org = store.organizations.get(org_id)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    org.account_status = payload.account_status
+    org.verified = payload.account_status == AccountStatus.APPROVED
+    if payload.notes is not None:
+        org.admin_review_notes = payload.notes.strip() or None
+    store.sync_org(org)
+    return _public_org(org)
 
 
 # --- Organizations ---
 @app.get("/organizations", response_model=list[Organization])
 def list_organizations(role: OrgRole | None = None):
-    orgs = list(store.organizations.values())
+    orgs = [_public_org(o) for o in store.organizations.values()]
     if role:
         orgs = [o for o in orgs if o.role == role]
     return sorted(orgs, key=lambda o: o.created_at, reverse=True)
@@ -262,25 +345,52 @@ def register_organization(payload: RegisterOrgRequest):
     norm_phone = "".join(ch for ch in payload.contact_phone if ch.isdigit())
     phone_tail = norm_phone[-10:] if len(norm_phone) >= 10 else norm_phone
     norm_email = (payload.email or "").strip().lower()
+    norm_username = (payload.username or "").strip().lower()
+
+    if norm_username:
+        taken = any(
+            (o.username or "").strip().lower() == norm_username
+            and (o.email or "").strip().lower() != norm_email
+            for o in store.organizations.values()
+        )
+        if taken:
+            raise HTTPException(status_code=400, detail="Username is already taken. Please choose another.")
+
+    pwd_hash = _hash_password(payload.password) if payload.password else None
+
     for existing in store.organizations.values():
         existing_phone = "".join(ch for ch in existing.contact_phone if ch.isdigit())
         existing_tail = existing_phone[-10:] if len(existing_phone) >= 10 else existing_phone
         existing_email = (existing.email or "").strip().lower()
         if existing.role == payload.role and (
-            (phone_tail and existing_tail == phone_tail)
-            or (norm_email and existing_email == norm_email)
-            or existing.name.strip().lower() == payload.name.strip().lower()
+            (norm_email and existing_email == norm_email)
+            or (not norm_username and phone_tail and existing_tail == phone_tail)
+            or (not norm_username and existing.name.strip().lower() == payload.name.strip().lower())
         ):
             if payload.address.strip():
                 existing.address = payload.address.strip()
             if norm_email:
                 existing.email = norm_email
+            if payload.representative_name:
+                existing.representative_name = payload.representative_name.strip()
+            if payload.legal_structure:
+                existing.legal_structure = payload.legal_structure.strip()
             if payload.license_id:
                 existing.license_id = payload.license_id.strip()
+            if payload.darpan_id:
+                existing.darpan_id = payload.darpan_id.strip()
+            if payload.registration_certificate_url and payload.role == OrgRole.recipient:
+                existing.registration_certificate_url = payload.registration_certificate_url
+            if norm_username:
+                existing.username = norm_username
+            if pwd_hash:
+                existing.password_hash = pwd_hash
+                existing.account_status = AccountStatus.PENDING_ADMIN_APPROVAL
+                existing.verified = False
             if payload.avatar_url:
                 existing.avatar_url = payload.avatar_url
             store.sync_org(existing)
-            return existing
+            return _public_org(existing)
 
     org_id = f"org-{uuid.uuid4().hex[:8]}"
     org = Organization(
@@ -294,7 +404,16 @@ def register_organization(payload: RegisterOrgRequest):
         longitude=payload.longitude,
         contact_phone=payload.contact_phone,
         email=norm_email or None,
+        representative_name=payload.representative_name.strip() if payload.representative_name else None,
+        legal_structure=payload.legal_structure.strip() if payload.legal_structure else None,
         license_id=payload.license_id.strip() if payload.license_id else None,
+        darpan_id=payload.darpan_id.strip() if payload.darpan_id else None,
+        registration_certificate_url=(
+            payload.registration_certificate_url if payload.role == OrgRole.recipient else None
+        ),
+        username=norm_username or None,
+        password_hash=pwd_hash,
+        account_status=AccountStatus.PENDING_ADMIN_APPROVAL,
         avatar_url=payload.avatar_url,
         verified=False,
         reliability_score=0.90,
@@ -303,7 +422,7 @@ def register_organization(payload: RegisterOrgRequest):
     )
     store.organizations[org_id] = org
     store.sync_org(org)
-    return org
+    return _public_org(org)
 
 
 def _expire_past_deadlines() -> None:

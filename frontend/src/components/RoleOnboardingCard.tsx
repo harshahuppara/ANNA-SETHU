@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Building2, Camera, CheckCircle2, Mail, MapPin, Phone, ShieldCheck, Sparkles, User } from "lucide-react";
+import { Building2, Camera, CheckCircle2, FileText, KeyRound, Lock, Mail, MapPin, Phone, ShieldCheck, Sparkles, User } from "lucide-react";
 import { api } from "../api";
 import type { Organization, OrgRole } from "../types";
 import { geocodeIndianAddress } from "../utils/geo";
@@ -17,9 +17,16 @@ export function RoleOnboardingCard({
   onComplete,
   onToast,
 }: RoleOnboardingCardProps) {
+  const [authMode, setAuthMode] = useState<"register" | "login">("register");
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
+
   const [ownerName, setOwnerName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [orgType, setOrgType] = useState(role === "donor" ? "hotel" : "orphanage");
+  const [legalStructure, setLegalStructure] = useState("trust");
   const [phone, setPhone] = useState("+91");
   const [email, setEmail] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -29,6 +36,13 @@ export function RoleOnboardingCard({
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [licenseId, setLicenseId] = useState("");
+  const [darpanId, setDarpanId] = useState("");
+  const [regCertificateUrl, setRegCertificateUrl] = useState("");
+  const [regCertificateName, setRegCertificateName] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pendingNotice, setPendingNotice] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -75,6 +89,53 @@ export function RoleOnboardingCard({
     reader.readAsDataURL(file);
   };
 
+  const handleCertUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setRegCertificateName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setRegCertificateUrl(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const dynamicRegField = useMemo(() => {
+    if (role === "donor") {
+      return {
+        label: "FSSAI License / Registration Number (Where Applicable)",
+        placeholder: "e.g., 11223344556677 (14-digit FSSAI)",
+      };
+    }
+    switch (legalStructure) {
+      case "trust":
+        return {
+          label: "Trust Registration Number",
+          placeholder: "Enter Trust Registration Number",
+        };
+      case "society":
+        return {
+          label: "Society Registration Number",
+          placeholder: "Enter Society Registration Number",
+        };
+      case "section8":
+        return {
+          label: "CIN (Corporate Identification Number)",
+          placeholder: "e.g., U85300KA2020NPL123456",
+        };
+      case "govt_institution":
+        return {
+          label: "Government Institution Identification",
+          placeholder: "Enter Government Institution ID",
+        };
+      default:
+        return {
+          label: "Government Registration ID",
+          placeholder: "Enter Government Registration ID",
+        };
+    }
+  }, [role, legalStructure]);
+
   const handleSendEmailOtp = async () => {
     if (!email.includes("@")) {
       onToast("Please enter a valid email address.");
@@ -105,10 +166,43 @@ export function RoleOnboardingCard({
     }
   };
 
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setLoggingIn(true);
+    try {
+      const org = await api.loginOrganization({
+        username: loginUsername.trim(),
+        password: loginPassword,
+        role,
+      });
+      onToast(`Welcome back, ${org.name}!`);
+      onComplete(org, true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Login failed";
+      setLoginError(msg);
+      onToast(msg);
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!emailVerified) {
       onToast("Please verify your email with the 6-digit OTP first.");
+      return;
+    }
+    if (!username.trim() || username.trim().length < 3) {
+      onToast("Please create a username (at least 3 characters).");
+      return;
+    }
+    if (password.length < 6) {
+      onToast("Password must be at least 6 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      onToast("Password and Confirm Password do not match.");
       return;
     }
     setSaving(true);
@@ -119,7 +213,6 @@ export function RoleOnboardingCard({
       : workspaceName.trim();
 
     try {
-      const wasExisting = Boolean(matchedOrg);
       const created = await api.registerOrganization({
         name: displayName,
         role,
@@ -130,17 +223,23 @@ export function RoleOnboardingCard({
         longitude: lng,
         contact_phone: phone.trim(),
         email: email.trim().toLowerCase(),
+        representative_name: ownerName.trim() || undefined,
+        legal_structure: role === "recipient" ? legalStructure : undefined,
         license_id: licenseId.trim() || undefined,
+        darpan_id: role === "recipient" ? darpanId.trim() || undefined : undefined,
+        registration_certificate_url:
+          role === "recipient" ? regCertificateUrl || undefined : undefined,
+        username: username.trim().toLowerCase(),
+        password,
         avatar_url: avatarUrl || undefined,
         pickup_capable: true,
       });
-      if (wasExisting || existingOrgs.some((o) => o.id === created.id)) {
-        onToast(`Welcome back, ${created.name}! Loaded your past history.`);
-        onComplete(created, true);
-      } else {
-        onToast(`Saved "${created.name}" to database!`);
-        onComplete(created, false);
-      }
+      setPendingNotice(
+        `Registration submitted for "${created.name}"! Account status: PENDING ADMIN APPROVAL. You can log in with your username once Admin approves.`
+      );
+      setLoginUsername(username.trim().toLowerCase());
+      setAuthMode("login");
+      onToast("Registration submitted! Pending Admin approval.");
     } catch (err: unknown) {
       onToast(err instanceof Error ? err.message : "Failed to save organization");
     } finally {
@@ -173,14 +272,92 @@ export function RoleOnboardingCard({
         </div>
 
         <div className="p-8 md:col-span-8 md:p-10">
-          <h2 className="text-2xl font-extrabold text-slate-900">
-            {role === "donor" ? "Donor" : "Recipient"} Registration &amp; Login
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-2xl font-extrabold text-slate-900">
+              {role === "donor" ? "Donor" : "Recipient"} Registration &amp; Login
+            </h2>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setAuthMode("register")}
+                className={`rounded-lg px-3 py-1.5 transition ${
+                  authMode === "register"
+                    ? "bg-white text-emerald-700 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                New Registration
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode("login")}
+                className={`rounded-lg px-3 py-1.5 transition ${
+                  authMode === "login"
+                    ? "bg-white text-emerald-700 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Login
+              </button>
+            </div>
+          </div>
           <p className="mt-1 text-sm text-slate-500">
-            Enter your name, workspace, phone number, city, and address. Returning with the
-            same phone number loads your past history automatically.
+            {authMode === "login"
+              ? "Sign in with your approved Username and Password."
+              : "Register your organization, verify your email via OTP, and create your login credentials."}
           </p>
 
+          {pendingNotice && (
+            <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs font-semibold text-amber-900">
+              {pendingNotice}
+            </div>
+          )}
+
+          {authMode === "login" ? (
+            <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+              {loginError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+                  {loginError}
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <KeyRound className="h-4 w-4 text-emerald-600" /> Username
+                </label>
+                <input
+                  required
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  placeholder="Enter your username"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Lock className="h-4 w-4 text-emerald-600" /> Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                {loggingIn ? "Verifying Account..." : "Login to Workspace"}
+              </button>
+            </form>
+          ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             {/* Live Welcome Back Suggestion Card when matching credentials are detected */}
             {matchedOrg && (
@@ -211,16 +388,32 @@ export function RoleOnboardingCard({
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToast(`Welcome back, ${matchedOrg.name}! Showing your past history.`);
-                      onComplete(matchedOrg, true);
-                    }}
-                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
-                  >
-                    Welcome Back — Login &amp; View My History
-                  </button>
+                  {(!matchedOrg.account_status || matchedOrg.account_status === "APPROVED") &&
+                  !matchedOrg.username ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToast(`Welcome back, ${matchedOrg.name}! Showing your past history.`);
+                        onComplete(matchedOrg, true);
+                      }}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                    >
+                      Welcome Back — Login &amp; View My History
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (matchedOrg.username) setLoginUsername(matchedOrg.username);
+                        setAuthMode("login");
+                      }}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                    >
+                      {matchedOrg.account_status === "APPROVED"
+                        ? "Sign In With Username & Password"
+                        : `Status: ${(matchedOrg.account_status || "PENDING").replace(/_/g, " ")}`}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleAutoFill(matchedOrg)}
@@ -364,21 +557,74 @@ export function RoleOnboardingCard({
             <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                {role === "donor"
-                  ? "FSSAI License Number (For Food-Safety Verification)"
-                  : "NGO Darpan / Trust Registration ID (Optional)"}
+                {dynamicRegField.label}
               </label>
               <input
                 value={licenseId}
                 onChange={(e) => setLicenseId(e.target.value)}
-                placeholder={
-                  role === "donor"
-                    ? "e.g., 11223344556677 (14-digit FSSAI)"
-                    : "e.g., KA/2023/0123456 (NGO Darpan ID)"
-                }
+                placeholder={dynamicRegField.placeholder}
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
               />
             </div>
+
+            {role === "recipient" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Legal Structure
+                  </label>
+                  <select
+                    value={legalStructure}
+                    onChange={(e) => setLegalStructure(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="trust">Trust</option>
+                    <option value="society">Society</option>
+                    <option value="section8">Section 8 Company</option>
+                    <option value="govt_institution">Government Institution</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    NGO Darpan ID (Optional, where applicable)
+                  </label>
+                  <input
+                    value={darpanId}
+                    onChange={(e) => setDarpanId(e.target.value)}
+                    placeholder="e.g., KA/2023/0123456"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            {role === "recipient" && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <FileText className="h-4 w-4 text-emerald-600" />
+                  Registration Certificate Upload
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 shadow-sm">
+                    <FileText className="h-4 w-4 text-emerald-600" />
+                    {regCertificateUrl ? "Change Certificate" : "Upload Certificate"}
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={handleCertUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {regCertificateName && (
+                    <span className="text-xs font-semibold text-emerald-700">
+                      Attached: {regCertificateName}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Email OTP Verification */}
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
@@ -431,15 +677,62 @@ export function RoleOnboardingCard({
               )}
             </div>
 
+            {/* Create Username & Password */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <KeyRound className="h-4 w-4 text-emerald-600" /> Create Username
+                </label>
+                <input
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Choose a username"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Lock className="h-4 w-4 text-emerald-600" /> Create Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Min 6 characters"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Lock className="h-4 w-4 text-emerald-600" /> Confirm Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter password"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
             <button
               type="submit"
               disabled={saving || !emailVerified}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
-              {saving ? "Saving to Database..." : "Save Details & Enter Workspace"}
+              {saving ? "Submitting Registration..." : "Submit Registration for Admin Approval"}
             </button>
           </form>
+          )}
         </div>
       </div>
     </div>

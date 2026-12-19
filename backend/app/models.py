@@ -61,6 +61,14 @@ class DeliveryStatus(str, Enum):
     failed = "failed"
 
 
+class AccountStatus(str, Enum):
+    PENDING_ADMIN_APPROVAL = "PENDING_ADMIN_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    NEEDS_CORRECTION = "NEEDS_CORRECTION"
+    SUSPENDED = "SUSPENDED"
+
+
 class Organization(BaseModel):
     id: str
     name: str
@@ -72,7 +80,15 @@ class Organization(BaseModel):
     longitude: float
     contact_phone: str
     email: Optional[str] = None
+    representative_name: Optional[str] = None
+    legal_structure: Optional[str] = None
     license_id: Optional[str] = None
+    darpan_id: Optional[str] = None
+    registration_certificate_url: Optional[str] = None
+    username: Optional[str] = None
+    password_hash: Optional[str] = None
+    account_status: AccountStatus = AccountStatus.APPROVED
+    admin_review_notes: Optional[str] = None
     avatar_url: Optional[str] = None
     verified: bool = True
     reliability_score: float = 0.92
@@ -108,9 +124,26 @@ class RegisterOrgRequest(BaseModel):
     longitude: float
     contact_phone: str = Field(..., min_length=8, max_length=16)
     email: Optional[str] = None
+    representative_name: Optional[str] = None
+    legal_structure: Optional[str] = None
     license_id: Optional[str] = None
+    darpan_id: Optional[str] = None
+    registration_certificate_url: Optional[str] = None
+    username: Optional[str] = None
+    password: Optional[str] = None
     avatar_url: Optional[str] = None
     pickup_capable: bool = True
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=2)
+    password: str = Field(..., min_length=4)
+    role: Optional[OrgRole] = None
+
+
+class ReviewRegistrationRequest(BaseModel):
+    account_status: AccountStatus
+    notes: Optional[str] = None
 
 
 class Donation(BaseModel):

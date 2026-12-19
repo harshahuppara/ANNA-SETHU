@@ -1,4 +1,5 @@
 import type {
+  AccountStatus,
   Delivery,
   Donation,
   FoodCategory,
@@ -59,13 +60,29 @@ export const api = {
     longitude: number;
     contact_phone: string;
     email?: string;
+    representative_name?: string;
+    legal_structure?: string;
     license_id?: string;
+    darpan_id?: string;
+    registration_certificate_url?: string;
+    username?: string;
+    password?: string;
     avatar_url?: string;
     pickup_capable: boolean;
   }) =>
     request<Organization>("/organizations/register", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  loginOrganization: (payload: { username: string; password: string; role?: OrgRole }) =>
+    request<Organization>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  reviewRegistration: (orgId: string, account_status: AccountStatus, notes?: string) =>
+    request<Organization>(`/organizations/${orgId}/review-registration`, {
+      method: "POST",
+      body: JSON.stringify({ account_status, notes }),
     }),
   adminLogin: (passcode: string) =>
     request<{ authenticated: boolean }>("/admin/login", {

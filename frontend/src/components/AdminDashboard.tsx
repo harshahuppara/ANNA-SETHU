@@ -4,6 +4,7 @@ import {
   Building2,
   Camera,
   Check,
+  FileText,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -12,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
-import type { Delivery, Donation, Incident, Organization } from "../types";
+import type { AccountStatus, Delivery, Donation, Incident, Organization } from "../types";
 import { ContactActions } from "./ContactActions";
 
 interface AdminDashboardProps {
@@ -51,9 +52,25 @@ export function AdminDashboard({
   const [incReason, setIncReason] = useState("");
   const [incNotes, setIncNotes] = useState("");
   const [resolveNotes, setResolveNotes] = useState<Record<string, string>>({});
+  const [orgNotes, setOrgNotes] = useState<Record<string, string>>({});
   const [cleaningUp, setCleaningUp] = useState(false);
 
   const pendingDonations = donations.filter((d) => d.safety_status === "pending_review");
+  const pendingOrgsCount = organizations.filter(
+    (o) =>
+      o.account_status === "PENDING_ADMIN_APPROVAL" ||
+      o.account_status === "NEEDS_CORRECTION"
+  ).length;
+
+  const handleReviewRegistration = async (orgId: string, status: AccountStatus) => {
+    try {
+      await api.reviewRegistration(orgId, status, orgNotes[orgId]);
+      onToast(`Registration status updated to ${status.replace(/_/g, " ")}.`);
+      await onRefresh();
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Could not update registration");
+    }
+  };
 
   const handleCleanupExpired = async () => {
     setCleaningUp(true);
@@ -143,7 +160,9 @@ export function AdminDashboard({
             },
             {
               id: "orgs" as const,
-              label: `Organizations (${organizations.length})`,
+              label: `Organizations (${organizations.length}${
+                pendingOrgsCount > 0 ? ` • ${pendingOrgsCount} pending` : ""
+              })`,
               icon: Building2,
             },
             {
@@ -302,76 +321,141 @@ export function AdminDashboard({
         )}
 
         {tab === "orgs" && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
-            <h3 className="mb-4 text-base font-bold text-slate-900">
-              Registered Organizations (Seeded + Live Added)
-            </h3>
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pr-4">Name</th>
-                  <th className="py-2 pr-4">Role</th>
-                  <th className="py-2 pr-4">FSSAI / NGO ID</th>
-                  <th className="py-2 pr-4">Location</th>
-                  <th className="py-2 pr-4">Verification</th>
-                  <th className="py-2 pr-4">Contact</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {organizations.map((org) => (
-                  <tr key={org.id}>
-                    <td className="py-2.5 pr-4 font-semibold text-slate-900">
-                      {org.name}
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          org.role === "donor"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-blue-100 text-blue-700"
-                        }`}
-                      >
-                        {org.role}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-4 font-mono text-[11px] text-slate-600">
-                      {org.license_id || "Not provided"}
-                    </td>
-                    <td className="py-2.5 pr-4 text-slate-600">
-                      {org.address}, {org.city}
-                    </td>
-                    <td className="py-2.5 pr-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900">
+                Organization Registrations &amp; Verification ({organizations.length})
+              </h3>
+              {pendingOrgsCount > 0 && (
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
+                  {pendingOrgsCount} Pending Review
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {organizations.map((org) => {
+                const status = org.account_status || (org.verified ? "APPROVED" : "PENDING_ADMIN_APPROVAL");
+                return (
+                  <div
+                    key={org.id}
+                    className="rounded-2xl border border-slate-200 p-4 text-xs space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-slate-900">{org.name}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              org.role === "donor"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-blue-100 text-blue-700"
+                            }`}
+                          >
+                            {org.role} • {org.org_type}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                              status === "APPROVED"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : status === "PENDING_ADMIN_APPROVAL"
+                                ? "bg-amber-100 text-amber-800"
+                                : status === "NEEDS_CORRECTION"
+                                ? "bg-orange-100 text-orange-800"
+                                : "bg-rose-100 text-rose-800"
+                            }`}
+                          >
+                            {status.replace(/_/g, " ")}
+                          </span>
+                        </div>
+                        <p className="text-slate-600">
+                          {org.representative_name && (
+                            <span>Rep: <strong>{org.representative_name}</strong> • </span>
+                          )}
+                          {org.username && (
+                            <span>Username: <strong className="font-mono">{org.username}</strong> • </span>
+                          )}
+                          {org.address}, {org.city}
+                          {org.email && <span> • {org.email}</span>}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px] text-slate-700">
+                          {org.legal_structure && (
+                            <span>Structure: <strong>{org.legal_structure.toUpperCase()}</strong></span>
+                          )}
+                          <span>
+                            Reg ID / FSSAI:{" "}
+                            <strong className="font-mono">{org.license_id || "Not provided"}</strong>
+                          </span>
+                          {org.darpan_id && (
+                            <span>
+                              NGO Darpan: <strong className="font-mono">{org.darpan_id}</strong>
+                            </span>
+                          )}
+                          {org.registration_certificate_url && (
+                            <a
+                              href={org.registration_certificate_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              download={`${org.name}-certificate`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2 py-0.5 font-bold text-blue-700 hover:bg-blue-100"
+                            >
+                              <FileText className="h-3 w-3" />
+                              View Registration Certificate
+                            </a>
+                          )}
+                        </div>
+                        {org.admin_review_notes && (
+                          <p className="rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
+                            Admin Note: {org.admin_review_notes}
+                          </p>
+                        )}
+                      </div>
+
+                      <ContactActions phone={org.contact_phone} label={org.name} compact />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+                      <input
+                        value={orgNotes[org.id] ?? ""}
+                        onChange={(e) =>
+                          setOrgNotes((prev) => ({ ...prev, [org.id]: e.target.value }))
+                        }
+                        placeholder="Optional review note / correction reason..."
+                        className="flex-1 min-w-[180px] rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
+                      />
                       <button
                         type="button"
-                        onClick={async () => {
-                          await api.verifyOrganization(org.id, !org.verified);
-                          onToast(
-                            !org.verified
-                              ? `Verified ${org.name}!`
-                              : `Revoked verification for ${org.name}.`
-                          );
-                          await onRefresh();
-                        }}
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
-                          org.verified
-                            ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                            : "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                        }`}
+                        onClick={() => handleReviewRegistration(org.id, "APPROVED")}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
                       >
-                        {org.verified ? "Verified (Click to Revoke)" : "Pending — Verify"}
+                        Approve
                       </button>
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      <ContactActions
-                        phone={org.contact_phone}
-                        label={org.name}
-                        compact
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <button
+                        type="button"
+                        onClick={() => handleReviewRegistration(org.id, "NEEDS_CORRECTION")}
+                        className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600"
+                      >
+                        Request Corrections
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReviewRegistration(org.id, "REJECTED")}
+                        className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReviewRegistration(org.id, "SUSPENDED")}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                      >
+                        Suspend
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 

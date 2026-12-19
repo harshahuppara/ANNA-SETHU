@@ -33,6 +33,13 @@ export type DeliveryStatus =
   | "cancelled"
   | "failed";
 
+export type AccountStatus =
+  | "PENDING_ADMIN_APPROVAL"
+  | "APPROVED"
+  | "REJECTED"
+  | "NEEDS_CORRECTION"
+  | "SUSPENDED";
+
 export interface Organization {
   id: string;
   name: string;
@@ -44,7 +51,14 @@ export interface Organization {
   longitude: number;
   contact_phone: string;
   email?: string | null;
+  representative_name?: string | null;
+  legal_structure?: string | null;
   license_id?: string | null;
+  darpan_id?: string | null;
+  registration_certificate_url?: string | null;
+  username?: string | null;
+  account_status?: AccountStatus;
+  admin_review_notes?: string | null;
   avatar_url?: string | null;
   verified: boolean;
   reliability_score: number;
