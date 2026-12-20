@@ -145,10 +145,7 @@ export function App() {
       <div className="bg-emerald-700 text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-xs">
           <div className="flex items-center gap-4">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <Phone className="h-3 w-3" /> {t.helplineLabel}: +91 98450 11223
-            </span>
-            <span className="hidden sm:inline text-emerald-100">
+            <span className="font-medium text-emerald-100">
               {t.networkLabel}
             </span>
           </div>
@@ -175,9 +172,6 @@ export function App() {
                 </button>
               ))}
             </div>
-            <span className="hidden md:inline font-semibold text-emerald-100">
-              Supabase Connected
-            </span>
           </div>
         </div>
       </div>
@@ -198,9 +192,6 @@ export function App() {
               <div>
                 <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
                   Anna Sethu
-                </span>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-600">
-                  {t.tagline}
                 </span>
               </div>
             </button>
@@ -253,13 +244,6 @@ export function App() {
               >
                 <BarChart3 className="h-3.5 w-3.5" />
                 {t.impactBtn}
-              </button>
-              <button
-                onClick={() => setRegisterOpen(true)}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {t.registerOrgBtn}
               </button>
             </div>
           </div>

@@ -33,7 +33,6 @@ class DemoStore:
         self.supabase: Any = None
         self.supabase_connected: bool = False
         self.supabase_error: str | None = None
-        self._seed()
         self._init_supabase()
 
     def _init_supabase(self) -> None:
@@ -48,28 +47,16 @@ class DemoStore:
             self.supabase = client
             self.supabase_connected = True
 
-            if res.data:
-                self.organizations = {r["id"]: Organization(**r) for r in res.data}
-                dons = client.table("donations").select("*").execute().data or []
-                self.donations = {r["id"]: Donation(**r) for r in dons}
-                needs = client.table("recipient_needs").select("*").execute().data or []
-                self.needs = {r["id"]: RecipientNeed(**r) for r in needs}
-                dels = client.table("deliveries").select("*").execute().data or []
-                self.deliveries = {r["id"]: Delivery(**r) for r in dels}
-                incs = client.table("incidents").select("*").execute().data or []
-                self.incidents = [Incident(**r) for r in incs]
-            else:
-                # Seed initial Mysuru demo data into empty Supabase tables
-                for org in self.organizations.values():
-                    self.sync_org(org)
-                for don in self.donations.values():
-                    self.sync_donation(don)
-                for need in self.needs.values():
-                    self.sync_need(need)
-                for d in self.deliveries.values():
-                    self.sync_delivery(d)
-                for inc in self.incidents:
-                    self.sync_incident(inc)
+            orgs_data = res.data or []
+            self.organizations = {r["id"]: Organization(**r) for r in orgs_data}
+            dons = client.table("donations").select("*").execute().data or []
+            self.donations = {r["id"]: Donation(**r) for r in dons}
+            needs = client.table("recipient_needs").select("*").execute().data or []
+            self.needs = {r["id"]: RecipientNeed(**r) for r in needs}
+            dels = client.table("deliveries").select("*").execute().data or []
+            self.deliveries = {r["id"]: Delivery(**r) for r in dels}
+            incs = client.table("incidents").select("*").execute().data or []
+            self.incidents = [Incident(**r) for r in incs]
         except Exception as exc:
             self.supabase = None
             self.supabase_connected = False

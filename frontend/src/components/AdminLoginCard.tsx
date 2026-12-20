@@ -62,9 +62,6 @@ export function AdminLoginCard({ onAuthenticated, onToast }: AdminLoginCardProps
             placeholder="Enter Admin Passcode"
             className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
           />
-          <p className="mt-1.5 text-[11px] text-slate-400">
-            Default project passcode: <code className="font-mono font-semibold text-slate-600">ADMIN2026</code>
-          </p>
         </div>
 
         <button

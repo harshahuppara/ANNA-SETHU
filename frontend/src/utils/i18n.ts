@@ -29,7 +29,7 @@ export const TRANSLATIONS: Record<
 > = {
   en: {
     tagline: "AI-Powered Food Rescue",
-    heroBadge: "Live India Network • Seeded for Mysuru",
+    heroBadge: "Live India Food Rescue Network",
     heroTitle1: "Fresh Surplus Food,",
     heroTitle2: "Delivered With Care.",
     heroDesc:
@@ -54,7 +54,7 @@ export const TRANSLATIONS: Record<
   },
   kn: {
     tagline: "AI ಆಧಾರಿತ ಆಹಾರ ರಕ್ಷಣೆ",
-    heroBadge: "ಲೈವ್ ಭಾರತ ನೆಟ್‌ವರ್ಕ್ • ಮೈಸೂರು",
+    heroBadge: "ಲೈವ್ ಭಾರತ ಆಹಾರ ರಕ್ಷಣಾ ಜಾಲ",
     heroTitle1: "ಹೆಚ್ಚುವರಿ ಶುದ್ಧ ಆಹಾರ,",
     heroTitle2: "ಪ್ರೀತಿಯಿಂದ ತಲುಪಿಸಿ.",
     heroDesc:
@@ -79,7 +79,7 @@ export const TRANSLATIONS: Record<
   },
   hi: {
     tagline: "AI संचालित भोजन बचाव",
-    heroBadge: "लाइव इंडिया नेटवर्क • मैसूरु",
+    heroBadge: "लाइव इंडिया भोजन बचाव नेटवर्क",
     heroTitle1: "ताज़ा अतिरिक्त भोजन,",
     heroTitle2: "प्यार से पहुँचाया जाए।",
     heroDesc:
