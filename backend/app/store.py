@@ -1,7 +1,14 @@
 import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from app.config import SUPABASE_KEY, SUPABASE_URL
+from app.config import (
+    SUPABASE_KEY,
+    SUPABASE_URL,
+    VOLUNTEER_BASE_FEE_INR,
+    VOLUNTEER_DISTANCE_MODE,
+    VOLUNTEER_FUNDING_SOURCE,
+    VOLUNTEER_RATE_PER_KM_INR,
+)
 from app.models import (
     Delivery,
     DeliveryStatus,
@@ -12,6 +19,7 @@ from app.models import (
     Organization,
     OrgRole,
     OrgType,
+    PaymentConfig,
     RecipientNeed,
     SafetyStatus,
     TransportMode,
@@ -30,6 +38,12 @@ class DemoStore:
         self.needs: dict[str, RecipientNeed] = {}
         self.deliveries: dict[str, Delivery] = {}
         self.incidents: list[Incident] = []
+        self.payment_config = PaymentConfig(
+            rate_per_km_inr=VOLUNTEER_RATE_PER_KM_INR,
+            base_fee_inr=VOLUNTEER_BASE_FEE_INR,
+            distance_mode=VOLUNTEER_DISTANCE_MODE,
+            funding_source=VOLUNTEER_FUNDING_SOURCE,
+        )
         self.supabase: Any = None
         self.supabase_connected: bool = False
         self.supabase_error: str | None = None

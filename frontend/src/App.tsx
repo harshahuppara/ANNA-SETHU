@@ -437,6 +437,7 @@ export function App() {
               isReturningUser={recipientReturning}
               donations={donations}
               deliveries={deliveries}
+              incidents={incidents}
               onRefresh={refreshAll}
               onToast={showToast}
             />

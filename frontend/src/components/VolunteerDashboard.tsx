@@ -794,10 +794,21 @@ export function VolunteerDashboard({
                         {del.food_name} • ₹{fee}
                       </p>
                       <p className="text-slate-600">
-                        {del.donor_name} → {del.recipient_name}
+                        {del.donor_name} → {del.recipient_name} •{" "}
+                        <strong>{del.est_distance_km} km</strong> (
+                        {del.distance_mode === "round_trip" ? "Round Trip" : "One-Way"}) • Rate: ₹
+                        {del.payment_rate_per_km ?? 10}/km
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Status:{" "}
+                        <strong className="uppercase">{del.payment_status || "Eligible"}</strong>
+                        {del.payment_eligible_at &&
+                          ` • Eligible since ${new Date(del.payment_eligible_at).toLocaleTimeString()}`}
                       </p>
                     </div>
-                    {del.payment_status === "paid_upi" || del.payment_status === "paid_cash" ? (
+                    {del.payment_status === "Paid" ||
+                    del.payment_status === "paid_upi" ||
+                    del.payment_status === "paid_cash" ? (
                       <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-bold text-emerald-800">
                         {del.payment_status === "paid_upi"
                           ? `Confirmed UPI ✓${del.utr_number ? ` (${del.utr_number})` : ""}`

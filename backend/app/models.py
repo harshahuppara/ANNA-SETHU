@@ -295,9 +295,12 @@ class Delivery(BaseModel):
     volunteer_vehicle: Optional[str] = None
     volunteer_upi_id: Optional[str] = None
     rider_fee_inr: float = 0.0
-    rider_payer: str = "donor"
-    payment_status: str = "unpaid"
+    payment_rate_per_km: float = 10.0
+    distance_mode: str = "one_way"
+    rider_payer: str = "recipient"
+    payment_status: str = "Pending"
     utr_number: Optional[str] = None
+    payment_eligible_at: Optional[datetime] = None
     paid_at: Optional[datetime] = None
     pickup_otp: str
     dropoff_otp: str = "DR-0000"
@@ -334,6 +337,18 @@ class MarkPaidRequest(BaseModel):
     utr_number: Optional[str] = None
 
 
+class PaymentConfig(BaseModel):
+    rate_per_km_inr: float = Field(10.0, ge=0.0, le=500.0)
+    base_fee_inr: float = Field(20.0, ge=0.0, le=1000.0)
+    distance_mode: str = "one_way"  # "one_way" or "round_trip"
+    funding_source: str = "recipient"  # "recipient", "ngo", or "platform_csr"
+
+
+class UpdatePaymentStatusRequest(BaseModel):
+    payment_status: str  # Pending, Eligible, Processing, Paid, Failed
+    utr_number: Optional[str] = None
+
+
 class AdminLoginRequest(BaseModel):
     passcode: str
 
@@ -350,13 +365,27 @@ class Incident(BaseModel):
     id: str
     delivery_id: Optional[str] = None
     donation_id: Optional[str] = None
+    donor_id: Optional[str] = None
+    donor_name: Optional[str] = None
+    recipient_id: Optional[str] = None
+    recipient_name: Optional[str] = None
     reported_by: str
+    reporter_role: str = "admin"
+    issue_category: str = "Other"
     reason: str
     notes: str
+    evidence_photos: list[str] = Field(default_factory=list)
+    location_address: Optional[str] = None
+    complaint_status: str = "Pending"
     resolved: bool = False
     resolution_notes: Optional[str] = None
     resolved_at: Optional[datetime] = None
     created_at: datetime
+
+
+class UpdateIncidentStatusRequest(BaseModel):
+    complaint_status: str  # Pending, Under Review, Resolved, Rejected
+    resolution_notes: Optional[str] = None
 
 
 class ResolveIncidentRequest(BaseModel):
@@ -366,9 +395,14 @@ class ResolveIncidentRequest(BaseModel):
 class CreateIncidentRequest(BaseModel):
     delivery_id: Optional[str] = None
     donation_id: Optional[str] = None
+    recipient_id: Optional[str] = None
     reported_by: str
+    reporter_role: str = "admin"
+    issue_category: str = "Other"
     reason: str
     notes: str
+    evidence_photos: list[str] = Field(default_factory=list)
+    location_address: Optional[str] = None
 
 
 class AiAssistRequest(BaseModel):

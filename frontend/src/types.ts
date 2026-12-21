@@ -144,9 +144,23 @@ export interface Delivery {
   volunteer_vehicle?: string | null;
   volunteer_upi_id?: string | null;
   rider_fee_inr?: number;
-  rider_payer?: "donor" | "recipient" | string;
-  payment_status?: "unpaid" | "payer_submitted" | "paid_upi" | "paid_cash" | "not_applicable" | string;
+  payment_rate_per_km?: number;
+  distance_mode?: "one_way" | "round_trip" | string;
+  rider_payer?: "donor" | "recipient" | "ngo" | "platform_csr" | string;
+  payment_status?:
+    | "Pending"
+    | "Eligible"
+    | "Processing"
+    | "Paid"
+    | "Failed"
+    | "unpaid"
+    | "payer_submitted"
+    | "paid_upi"
+    | "paid_cash"
+    | "not_applicable"
+    | string;
   utr_number?: string | null;
+  payment_eligible_at?: string | null;
   paid_at?: string | null;
   pickup_otp: string;
   dropoff_otp?: string;
@@ -177,13 +191,29 @@ export interface RecipientNeed {
   created_at: string;
 }
 
+export interface PaymentConfig {
+  rate_per_km_inr: number;
+  base_fee_inr: number;
+  distance_mode: "one_way" | "round_trip" | string;
+  funding_source: string;
+}
+
 export interface Incident {
   id: string;
   delivery_id?: string | null;
   donation_id?: string | null;
+  donor_id?: string | null;
+  donor_name?: string | null;
+  recipient_id?: string | null;
+  recipient_name?: string | null;
   reported_by: string;
+  reporter_role?: string;
+  issue_category?: string;
   reason: string;
   notes: string;
+  evidence_photos?: string[];
+  location_address?: string | null;
+  complaint_status?: "Pending" | "Under Review" | "Resolved" | "Rejected" | string;
   resolved?: boolean;
   resolution_notes?: string | null;
   resolved_at?: string | null;

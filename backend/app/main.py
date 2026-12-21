@@ -38,6 +38,7 @@ from app.models import (
     MatchRecommendation,
     Organization,
     OrgRole,
+    PaymentConfig,
     RecipientNeed,
     RegisterOrgRequest,
     RejectDeliveryRequest,
@@ -49,7 +50,9 @@ from app.models import (
     SendEmailOtpRequest,
     SendOtpRequest,
     TransportMode,
+    UpdateIncidentStatusRequest,
     UpdateLocationRequest,
+    UpdatePaymentStatusRequest,
     VerifyEmailOtpRequest,
     VerifyOtpRequest,
     VerifyPickupOtpRequest,
@@ -647,9 +650,15 @@ def claim_donation(donation_id: str, payload: ClaimDonationRequest):
     effective_transport = (
         TransportMode.volunteer_courier if needs_rider else payload.transport_mode
     )
-    rider_fee = round(25.0 + road_km * 8.0, 0) if needs_rider else 0.0
-    payer = "recipient"
-    pay_status = "unpaid" if needs_rider else "not_applicable"
+    cfg = store.payment_config
+    multiplier = 2.0 if cfg.distance_mode == "round_trip" else 1.0
+    rider_fee = (
+        round(cfg.base_fee_inr + (road_km * multiplier) * cfg.rate_per_km_inr, 2)
+        if needs_rider
+        else 0.0
+    )
+    payer = cfg.funding_source or "recipient"
+    pay_status = "Pending" if needs_rider else "not_applicable"
 
     pickup_otp = f"FB-{random.randint(1000, 9999)}"
     dropoff_otp = f"DR-{random.randint(1000, 9999)}"
@@ -672,6 +681,8 @@ def claim_donation(donation_id: str, payload: ClaimDonationRequest):
         beneficiaries_count=payload.beneficiaries_count,
         transport_mode=effective_transport,
         rider_fee_inr=rider_fee,
+        payment_rate_per_km=cfg.rate_per_km_inr if needs_rider else 0.0,
+        distance_mode=cfg.distance_mode,
         rider_payer=payer,
         payment_status=pay_status,
         pickup_otp=pickup_otp,
@@ -795,6 +806,24 @@ def confirm_delivery_receipt(delivery_id: str, payload: ConfirmDeliveryRequest):
     if not delivery.picked_up_at:
         delivery.picked_up_at = delivery.completed_at
 
+    # Mark volunteer payment as Eligible upon verified handover (prevent duplicate generation)
+    if delivery.transport_mode == TransportMode.volunteer_courier and delivery.payment_status in (
+        "Pending",
+        "unpaid",
+        "Failed",
+    ):
+        cfg = store.payment_config
+        multiplier = 2.0 if cfg.distance_mode == "round_trip" else 1.0
+        delivery.payment_rate_per_km = cfg.rate_per_km_inr
+        delivery.distance_mode = cfg.distance_mode
+        delivery.rider_fee_inr = round(
+            cfg.base_fee_inr + (delivery.est_distance_km * multiplier) * cfg.rate_per_km_inr,
+            2,
+        )
+        delivery.rider_payer = cfg.funding_source or "recipient"
+        delivery.payment_status = "Eligible"
+        delivery.payment_eligible_at = datetime.now(timezone.utc)
+
     # Update donor's reliability/trust score when rated
     if payload.rating is not None:
         donor = store.organizations.get(delivery.donor_id)
@@ -821,18 +850,110 @@ def list_incidents():
 
 @app.post("/incidents", response_model=Incident)
 def report_incident(payload: CreateIncidentRequest):
+    if payload.reporter_role.strip().lower() == "volunteer":
+        raise HTTPException(
+            status_code=403,
+            detail="Volunteers act as collection intermediaries only and cannot submit food issue reports.",
+        )
+
+    donor_id = None
+    donor_name = None
+    recipient_id = payload.recipient_id
+    recipient_name = None
+    donation_id = payload.donation_id
+
+    if payload.delivery_id:
+        delivery = store.deliveries.get(payload.delivery_id)
+        if not delivery:
+            raise HTTPException(status_code=404, detail="Delivery record not found")
+        if payload.reporter_role.strip().lower() == "recipient":
+            if not payload.recipient_id or payload.recipient_id != delivery.recipient_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only the accepting NGO for this delivery can report a food issue.",
+                )
+            if delivery.status not in (DeliveryStatus.picked_up, DeliveryStatus.completed):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Food issue reports can be submitted only after receiving/inspecting the food.",
+                )
+        donation_id = delivery.donation_id
+        donor_id = delivery.donor_id
+        donor_name = delivery.donor_name
+        recipient_id = delivery.recipient_id
+        recipient_name = delivery.recipient_name
+    elif donation_id:
+        don = store.donations.get(donation_id)
+        if don:
+            donor_id = don.donor_id
+            donor_name = don.donor_name
+
     inc = Incident(
         id=f"inc-{uuid.uuid4().hex[:6]}",
         delivery_id=payload.delivery_id,
-        donation_id=payload.donation_id,
+        donation_id=donation_id,
+        donor_id=donor_id,
+        donor_name=donor_name,
+        recipient_id=recipient_id,
+        recipient_name=recipient_name,
         reported_by=payload.reported_by,
+        reporter_role=payload.reporter_role,
+        issue_category=payload.issue_category,
         reason=payload.reason,
         notes=payload.notes,
+        evidence_photos=payload.evidence_photos,
+        location_address=payload.location_address,
+        complaint_status="Pending",
         created_at=datetime.now(timezone.utc),
     )
     store.incidents.append(inc)
     store.sync_incident(inc)
     return inc
+
+
+@app.post("/incidents/{incident_id}/status", response_model=Incident)
+async def update_incident_status(incident_id: str, payload: UpdateIncidentStatusRequest):
+    allowed = ("Pending", "Under Review", "Resolved", "Rejected")
+    if payload.complaint_status not in allowed:
+        raise HTTPException(status_code=400, detail=f"Status must be one of {allowed}")
+    for inc in store.incidents:
+        if inc.id == incident_id:
+            inc.complaint_status = payload.complaint_status
+            inc.resolved = payload.complaint_status in ("Resolved", "Rejected")
+            if payload.resolution_notes is not None:
+                inc.resolution_notes = payload.resolution_notes.strip() or None
+            if inc.resolved:
+                inc.resolved_at = datetime.now(timezone.utc)
+            store.sync_incident(inc)
+
+            # Notify accepting NGO by email if available (non-blocking)
+            if inc.recipient_id and BREVO_API_KEY and BREVO_SENDER_EMAIL:
+                rec_org = store.organizations.get(inc.recipient_id)
+                if rec_org and rec_org.email:
+                    try:
+                        async with httpx.AsyncClient(timeout=6.0) as client:
+                            await client.post(
+                                "https://api.brevo.com/v3/smtp/email",
+                                headers={
+                                    "api-key": BREVO_API_KEY,
+                                    "Content-Type": "application/json",
+                                },
+                                json={
+                                    "sender": {"name": "Anna Sethu Safety", "email": BREVO_SENDER_EMAIL},
+                                    "to": [{"email": rec_org.email}],
+                                    "subject": f"Food Issue Report Update: {inc.complaint_status}",
+                                    "htmlContent": (
+                                        f"<p>Hello {rec_org.name},</p>"
+                                        f"<p>Your food issue report (<strong>{inc.issue_category}</strong>) "
+                                        f"is now <strong>{inc.complaint_status}</strong>.</p>"
+                                        f"<p>Admin Note: {inc.resolution_notes or 'Reviewed by Anna Sethu Admin.'}</p>"
+                                    ),
+                                },
+                            )
+                    except Exception:
+                        pass
+            return inc
+    raise HTTPException(status_code=404, detail="Incident not found")
 
 
 @app.post("/incidents/{incident_id}/resolve", response_model=Incident)
@@ -966,30 +1087,77 @@ def update_delivery_volunteer_upi(delivery_id: str, upi_id: str):
     return delivery
 
 
+@app.get("/payments/config", response_model=PaymentConfig)
+def get_payment_config():
+    return store.payment_config
+
+
+@app.post("/payments/config", response_model=PaymentConfig)
+def update_payment_config(payload: PaymentConfig):
+    if payload.distance_mode not in ("one_way", "round_trip"):
+        raise HTTPException(status_code=400, detail="distance_mode must be 'one_way' or 'round_trip'")
+    store.payment_config = payload
+    return store.payment_config
+
+
+@app.post("/deliveries/{delivery_id}/payment-status", response_model=Delivery)
+def admin_update_payment_status(delivery_id: str, payload: UpdatePaymentStatusRequest):
+    allowed = ("Pending", "Eligible", "Processing", "Paid", "Failed")
+    if payload.payment_status not in allowed:
+        raise HTTPException(status_code=400, detail=f"payment_status must be one of {allowed}")
+    with store.lock:
+        delivery = store.deliveries.get(delivery_id)
+        if not delivery:
+            raise HTTPException(status_code=404, detail="Delivery not found")
+        if delivery.payment_status in ("Paid", "paid_upi", "paid_cash") and payload.payment_status == "Paid":
+            raise HTTPException(
+                status_code=400,
+                detail="Payment already completed for this delivery (duplicate transaction blocked).",
+            )
+        if payload.payment_status == "Paid" and delivery.status != DeliveryStatus.completed:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot mark Paid before verified collection and NGO handover confirmation.",
+            )
+        delivery.payment_status = payload.payment_status
+        if payload.utr_number:
+            delivery.utr_number = payload.utr_number.strip()
+        if payload.payment_status == "Paid":
+            delivery.paid_at = datetime.now(timezone.utc)
+        store.sync_delivery(delivery)
+        return delivery
+
+
 @app.post("/deliveries/{delivery_id}/mark-paid", response_model=Delivery)
 def mark_delivery_paid(delivery_id: str, payload: MarkPaidRequest):
-    delivery = store.deliveries.get(delivery_id)
-    if not delivery:
-        raise HTTPException(status_code=404, detail="Delivery not found")
-    if delivery.status in (DeliveryStatus.pending_approval, DeliveryStatus.reserved):
-        raise HTTPException(
-            status_code=400,
-            detail="Rider payout is unlocked only after the food has been picked up.",
-        )
-    if payload.payment_method not in ("payer_submitted", "paid_upi", "paid_cash"):
-        raise HTTPException(status_code=400, detail="Invalid payment method")
+    with store.lock:
+        delivery = store.deliveries.get(delivery_id)
+        if not delivery:
+            raise HTTPException(status_code=404, detail="Delivery not found")
+        if delivery.payment_status in ("Paid", "paid_upi", "paid_cash"):
+            raise HTTPException(
+                status_code=400,
+                detail="Payment already completed for this delivery (duplicate transaction blocked).",
+            )
+        if delivery.status in (DeliveryStatus.pending_approval, DeliveryStatus.reserved):
+            raise HTTPException(
+                status_code=400,
+                detail="Rider payout is unlocked only after the food has been picked up.",
+            )
+        if payload.payment_method not in ("payer_submitted", "paid_upi", "paid_cash"):
+            raise HTTPException(status_code=400, detail="Invalid payment method")
 
-    utr = (payload.utr_number or "").strip()
-    if payload.payment_method == "payer_submitted" and utr.upper() != "CASH" and len(utr) < 4:
-        raise HTTPException(
-            status_code=400,
-            detail="Please enter at least the last 4 digits of your UPI Transaction / UTR ID.",
-        )
+        utr = (payload.utr_number or "").strip()
+        if payload.payment_method == "payer_submitted" and utr.upper() != "CASH" and len(utr) < 4:
+            raise HTTPException(
+                status_code=400,
+                detail="Please enter at least the last 4 digits of your UPI Transaction / UTR ID.",
+            )
 
-    if utr:
-        delivery.utr_number = utr
-    delivery.payment_status = payload.payment_method
-    if payload.payment_method in ("paid_upi", "paid_cash"):
-        delivery.paid_at = datetime.now(timezone.utc)
-    store.sync_delivery(delivery)
-    return delivery
+        if utr:
+            delivery.utr_number = utr
+        delivery.payment_status = payload.payment_method
+        if payload.payment_method in ("paid_upi", "paid_cash"):
+            delivery.paid_at = datetime.now(timezone.utc)
+        store.sync_delivery(delivery)
+        return delivery

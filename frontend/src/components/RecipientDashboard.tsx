@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Bike, Camera, CheckCircle2, Clock, Eye, Filter, History, IndianRupee, Megaphone, Navigation, PackageCheck, Share2, Sparkles, Star, Truck, User } from "lucide-react";
+import { AlertTriangle, Bike, Camera, CheckCircle2, Clock, Eye, Filter, History, IndianRupee, Megaphone, Navigation, PackageCheck, Share2, Sparkles, Star, Truck, User, X } from "lucide-react";
 import { api } from "../api";
 import type {
   Delivery,
   Donation,
   FoodCategory,
+  Incident,
   Organization,
   TransportMode,
 } from "../types";
@@ -27,6 +28,7 @@ interface RecipientDashboardProps {
   isReturningUser?: boolean;
   donations: Donation[];
   deliveries: Delivery[];
+  incidents: Incident[];
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
 }
@@ -41,6 +43,7 @@ export function RecipientDashboard({
   isReturningUser = false,
   donations,
   deliveries,
+  incidents,
   onRefresh,
   onToast,
 }: RecipientDashboardProps) {
@@ -60,6 +63,13 @@ export function RecipientDashboard({
   const [trackDelivery, setTrackDelivery] = useState<Delivery | null>(null);
   const [payDelivery, setPayDelivery] = useState<Delivery | null>(null);
   const [needVolunteer, setNeedVolunteer] = useState(false);
+
+  const [reportDelivery, setReportDelivery] = useState<Delivery | null>(null);
+  const [issueCategory, setIssueCategory] = useState("Spoiled food");
+  const [issueDesc, setIssueDesc] = useState("");
+  const [issueLocation, setIssueLocation] = useState("");
+  const [issuePhotos, setIssuePhotos] = useState<string[]>([]);
+  const [reportingIssue, setReportingIssue] = useState(false);
 
   const [showNeedForm, setShowNeedForm] = useState(false);
   const [needQty, setNeedQty] = useState(35);
@@ -106,6 +116,59 @@ export function RecipientDashboard({
   const myDeliveries = deliveries.filter(
     (d) => !activeRecipient || d.recipient_id === activeRecipient.id
   );
+  const myReports = incidents.filter(
+    (inc) => activeRecipient && inc.recipient_id === activeRecipient.id
+  );
+
+  const openReportModal = (del: Delivery) => {
+    setReportDelivery(del);
+    setIssueCategory("Spoiled food");
+    setIssueDesc("");
+    setIssueLocation(
+      activeRecipient ? `${activeRecipient.address}, ${activeRecipient.city}` : ""
+    );
+    setIssuePhotos([]);
+  };
+
+  const handleIssuePhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    files.slice(0, 4).forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setIssuePhotos((prev) => [...prev, reader.result as string]);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleSubmitIssue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportDelivery || !activeRecipient) return;
+    setReportingIssue(true);
+    try {
+      await api.reportIncident({
+        delivery_id: reportDelivery.id,
+        donation_id: reportDelivery.donation_id,
+        recipient_id: activeRecipient.id,
+        reported_by: activeRecipient.name,
+        reporter_role: "recipient",
+        issue_category: issueCategory,
+        reason: `${issueCategory}: ${reportDelivery.food_name}`,
+        notes: issueDesc.trim(),
+        evidence_photos: issuePhotos,
+        location_address: issueLocation.trim(),
+      });
+      onToast("Food issue report submitted to Admin for investigation.");
+      setReportDelivery(null);
+      await onRefresh();
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Could not submit food issue report");
+    } finally {
+      setReportingIssue(false);
+    }
+  };
   const activeLiveDelivery = myDeliveries.find(
     (d) =>
       (d.status === "reserved" || d.status === "picked_up") &&
@@ -840,9 +903,77 @@ export function RecipientDashboard({
                     )}
                   </div>
                 )}
+                {(del.status === "picked_up" || del.status === "completed") && (
+                  <button
+                    type="button"
+                    onClick={() => openReportModal(del)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Report Food Issue
+                  </button>
+                )}
               </div>
             </div>
           ))}
+
+          {/* NGO Food Issue Reports & Admin Status */}
+          {myReports.length > 0 && (
+            <div className="pt-2 space-y-2.5">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                My Food Issue Reports ({myReports.length})
+              </h3>
+              {myReports.map((inc) => (
+                <div
+                  key={inc.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-slate-900">
+                        {inc.issue_category || "Food Issue"} • {inc.reason}
+                      </p>
+                      <p className="text-slate-600">{inc.notes}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Donor: {inc.donor_name || "N/A"} • Listing: {inc.donation_id || "N/A"} •{" "}
+                        {new Date(inc.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                        inc.complaint_status === "Resolved"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : inc.complaint_status === "Rejected"
+                          ? "bg-rose-100 text-rose-800"
+                          : inc.complaint_status === "Under Review"
+                          ? "bg-blue-100 text-blue-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {inc.complaint_status || "Pending"}
+                    </span>
+                  </div>
+                  {inc.evidence_photos && inc.evidence_photos.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {inc.evidence_photos.map((src, idx) => (
+                        <img
+                          key={idx}
+                          src={src}
+                          alt={`Evidence ${idx + 1}`}
+                          className="h-14 w-14 rounded-lg object-cover border border-slate-200"
+                        />
+                      ))}
+                    </div>
+                  )}
+                  {inc.resolution_notes && (
+                    <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-700">
+                      Admin Resolution: {inc.resolution_notes}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right Column: Dual Map + Claim Form */}
@@ -1062,6 +1193,118 @@ export function RecipientDashboard({
           onRefresh={onRefresh}
           onToast={onToast}
         />
+      )}
+      {reportDelivery && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between bg-rose-700 px-5 py-4 text-white">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5" />
+                <div>
+                  <h3 className="text-sm font-extrabold">Report Food Quality / Quantity Issue</h3>
+                  <p className="text-[11px] text-rose-100">
+                    {reportDelivery.food_name} • From {reportDelivery.donor_name}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportDelivery(null)}
+                className="rounded-full p-1.5 text-white/80 hover:bg-white/20"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitIssue} className="space-y-3.5 p-5 text-xs">
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px]">
+                <div>
+                  <span className="text-slate-500">Food Listing ID:</span>{" "}
+                  <strong className="font-mono text-slate-800">{reportDelivery.donation_id}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Donor:</span>{" "}
+                  <strong className="text-slate-800">{reportDelivery.donor_name}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Accepting NGO:</span>{" "}
+                  <strong className="text-slate-800">{reportDelivery.recipient_name}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Report Time:</span>{" "}
+                  <strong className="text-slate-800">{new Date().toLocaleTimeString()}</strong>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Issue Category</label>
+                <select
+                  value={issueCategory}
+                  onChange={(e) => setIssueCategory(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold focus:border-rose-500 focus:outline-none"
+                >
+                  <option value="Spoiled food">Spoiled food</option>
+                  <option value="Bad smell">Bad smell</option>
+                  <option value="Incorrect quantity">Incorrect quantity</option>
+                  <option value="Damaged packaging">Damaged packaging</option>
+                  <option value="Wrong food received">Wrong food received</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Issue Description</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={issueDesc}
+                  onChange={(e) => setIssueDesc(e.target.value)}
+                  placeholder="Describe the issue observed during food inspection..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">
+                  Current Location / Address
+                </label>
+                <input
+                  required
+                  value={issueLocation}
+                  onChange={(e) => setIssueLocation(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">
+                  Evidence Photographs (Optional, up to 4)
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                  <Camera className="h-4 w-4 text-rose-600" />
+                  {issuePhotos.length > 0
+                    ? `${issuePhotos.length} Photo(s) Attached`
+                    : "Upload Food Evidence Photos"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleIssuePhotos}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={reportingIssue}
+                className="w-full rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {reportingIssue ? "Submitting Report..." : "Submit Food Issue Report to Admin"}
+              </button>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

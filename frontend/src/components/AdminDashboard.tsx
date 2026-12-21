@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Building2,
   Camera,
   Check,
   FileText,
+  IndianRupee,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -13,7 +14,14 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
-import type { AccountStatus, Delivery, Donation, Incident, Organization } from "../types";
+import type {
+  AccountStatus,
+  Delivery,
+  Donation,
+  Incident,
+  Organization,
+  PaymentConfig,
+} from "../types";
 import { ContactActions } from "./ContactActions";
 
 interface AdminDashboardProps {
@@ -35,9 +43,25 @@ export function AdminDashboard({
   onRefresh,
   onToast,
 }: AdminDashboardProps) {
-  const [tab, setTab] = useState<"safety" | "orgs" | "deliveries" | "incidents">("safety");
+  const [tab, setTab] = useState<
+    "safety" | "orgs" | "deliveries" | "payments" | "incidents"
+  >("safety");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [adminAvatar, setAdminAvatar] = useState("");
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig>({
+    rate_per_km_inr: 10,
+    base_fee_inr: 20,
+    distance_mode: "one_way",
+    funding_source: "recipient",
+  });
+  const [incidentStatuses, setIncidentStatuses] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    api
+      .getPaymentConfig()
+      .then((cfg) => setPaymentConfig(cfg))
+      .catch(() => {});
+  }, []);
 
   const handleAdminAvatar = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -85,14 +109,38 @@ export function AdminDashboard({
     }
   };
 
-  const handleResolveIncident = async (id: string) => {
-    const note = (resolveNotes[id] || "").trim() || "Resolved by Food Safety Admin";
+  const handleUpdateIncidentStatus = async (id: string, fallbackStatus: string) => {
+    const nextStatus = incidentStatuses[id] || fallbackStatus || "Under Review";
+    const note = (resolveNotes[id] || "").trim() || undefined;
     try {
-      await api.resolveIncident(id, note);
-      onToast("Incident marked as resolved.");
+      await api.updateIncidentStatus(id, nextStatus, note);
+      onToast(`Complaint status updated to ${nextStatus}.`);
       await onRefresh();
     } catch (err: unknown) {
-      onToast(err instanceof Error ? err.message : "Could not resolve incident");
+      onToast(err instanceof Error ? err.message : "Could not update complaint status");
+    }
+  };
+
+  const handleSavePaymentConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const updated = await api.updatePaymentConfig(paymentConfig);
+      setPaymentConfig(updated);
+      onToast(
+        `Saved rate: ₹${updated.base_fee_inr} base + ₹${updated.rate_per_km_inr}/km (${updated.distance_mode.replace("_", " ")})`
+      );
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Could not save payment config");
+    }
+  };
+
+  const handleAdminPaymentStatus = async (delId: string, status: string) => {
+    try {
+      await api.adminUpdatePaymentStatus(delId, status);
+      onToast(`Payment status updated to ${status}.`);
+      await onRefresh();
+    } catch (err: unknown) {
+      onToast(err instanceof Error ? err.message : "Could not update payment status");
     }
   };
 
@@ -171,8 +219,15 @@ export function AdminDashboard({
               icon: Truck,
             },
             {
+              id: "payments" as const,
+              label: `Volunteer Payments (${
+                deliveries.filter((d) => d.transport_mode === "volunteer_courier").length
+              })`,
+              icon: IndianRupee,
+            },
+            {
               id: "incidents" as const,
-              label: `Incidents (${incidents.length})`,
+              label: `Complaints (${incidents.length})`,
               icon: AlertTriangle,
             },
           ].map((item) => {
@@ -537,6 +592,174 @@ export function AdminDashboard({
           </div>
         )}
 
+        {tab === "payments" && (
+          <div className="space-y-4">
+            <form
+              onSubmit={handleSavePaymentConfig}
+              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Configure Distance-Based Volunteer Payment Rate
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Applies to all verified volunteer collections &amp; handovers.
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  Save Payment Rate
+                </button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-4 text-xs">
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600">
+                    Rate per km (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={paymentConfig.rate_per_km_inr}
+                    onChange={(e) =>
+                      setPaymentConfig((p) => ({
+                        ...p,
+                        rate_per_km_inr: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600">
+                    Base Fee (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={paymentConfig.base_fee_inr}
+                    onChange={(e) =>
+                      setPaymentConfig((p) => ({
+                        ...p,
+                        base_fee_inr: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600">
+                    Distance Calculation
+                  </label>
+                  <select
+                    value={paymentConfig.distance_mode}
+                    onChange={(e) =>
+                      setPaymentConfig((p) => ({ ...p, distance_mode: e.target.value }))
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  >
+                    <option value="one_way">One-Way (Donor → NGO)</option>
+                    <option value="round_trip">Round Trip (2× Distance)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600">
+                    Funding Source
+                  </label>
+                  <select
+                    value={paymentConfig.funding_source}
+                    onChange={(e) =>
+                      setPaymentConfig((p) => ({ ...p, funding_source: e.target.value }))
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  >
+                    <option value="recipient">Accepting NGO / Recipient</option>
+                    <option value="platform_csr">Platform / CSR Fund</option>
+                  </select>
+                </div>
+              </div>
+            </form>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+              <h3 className="text-base font-bold text-slate-900">
+                Volunteer Assignments &amp; Payout Ledger
+              </h3>
+              {deliveries.filter((d) => d.transport_mode === "volunteer_courier").length ===
+              0 ? (
+                <p className="text-xs text-slate-500">
+                  No volunteer delivery assignments yet.
+                </p>
+              ) : (
+                deliveries
+                  .filter((d) => d.transport_mode === "volunteer_courier")
+                  .map((d) => {
+                    const isPaid =
+                      d.payment_status === "Paid" ||
+                      d.payment_status === "paid_upi" ||
+                      d.payment_status === "paid_cash";
+                    return (
+                      <div
+                        key={d.id}
+                        className="rounded-xl border border-slate-200 p-4 text-xs space-y-2"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="font-bold text-slate-900">
+                              {d.food_name} • Rider: {d.volunteer_name || "Unassigned"}
+                            </p>
+                            <p className="text-slate-600">
+                              {d.donor_name} → {d.recipient_name} • Verified Distance:{" "}
+                              <strong>{d.est_distance_km} km</strong> (
+                              {d.distance_mode || "one_way"}) • Rate: ₹
+                              {d.payment_rate_per_km ?? paymentConfig.rate_per_km_inr}/km
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              Handover Status: <strong>{d.status}</strong> • Eligible Payout:{" "}
+                              <strong className="text-emerald-700">
+                                ₹{d.rider_fee_inr ?? 0}
+                              </strong>
+                              {d.utr_number && ` • Ref: ${d.utr_number}`}
+                            </p>
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              isPaid
+                                ? "bg-emerald-100 text-emerald-800"
+                                : d.payment_status === "Eligible"
+                                ? "bg-blue-100 text-blue-800"
+                                : d.payment_status === "Failed"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {d.payment_status || "Pending"}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+                          {(["Eligible", "Processing", "Paid", "Failed"] as const).map((st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              disabled={isPaid && st === "Paid"}
+                              onClick={() => handleAdminPaymentStatus(d.id, st)}
+                              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                            >
+                              Mark {st}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
+            </div>
+          </div>
+        )}
+
         {tab === "incidents" && (
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
             <h3 className="text-base font-bold text-slate-900">
@@ -565,62 +788,116 @@ export function AdminDashboard({
               </button>
             </form>
 
-            <div className="space-y-2">
-              {incidents.map((inc) => (
-                <div
-                  key={inc.id}
-                  className={`rounded-xl border p-3 text-xs space-y-2 ${
-                    inc.resolved
-                      ? "border-emerald-200 bg-emerald-50/50"
-                      : "border-amber-200 bg-amber-50/50"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-slate-900">{inc.reason}</p>
-                      <p className="text-slate-600">{inc.notes}</p>
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        Reported by: {inc.reported_by}
-                      </p>
+            <div className="space-y-3">
+              {incidents.map((inc) => {
+                const currentStatus =
+                  inc.complaint_status || (inc.resolved ? "Resolved" : "Pending");
+                return (
+                  <div
+                    key={inc.id}
+                    className={`rounded-xl border p-4 text-xs space-y-2.5 ${
+                      currentStatus === "Resolved"
+                        ? "border-emerald-200 bg-emerald-50/40"
+                        : currentStatus === "Rejected"
+                        ? "border-rose-200 bg-rose-50/40"
+                        : "border-amber-200 bg-amber-50/40"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+                            {inc.issue_category || "Incident"}
+                          </span>
+                          <p className="font-bold text-slate-900">{inc.reason}</p>
+                        </div>
+                        <p className="text-slate-700">{inc.notes}</p>
+                        <p className="text-[11px] text-slate-500">
+                          Reported by: <strong>{inc.reported_by}</strong>
+                          {inc.donor_name && ` • Donor: ${inc.donor_name}`}
+                          {inc.donation_id && ` • Listing: ${inc.donation_id}`}
+                          {inc.location_address && ` • Location: ${inc.location_address}`} •{" "}
+                          {new Date(inc.created_at).toLocaleString()}
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                          currentStatus === "Resolved"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : currentStatus === "Rejected"
+                            ? "bg-rose-100 text-rose-800"
+                            : currentStatus === "Under Review"
+                            ? "bg-blue-100 text-blue-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {currentStatus}
+                      </span>
                     </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                        inc.resolved
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      {inc.resolved ? "Resolved" : "Open"}
-                    </span>
-                  </div>
-                  {inc.resolved ? (
-                    <p className="rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800">
-                      Resolution: {inc.resolution_notes}
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2 pt-1">
+
+                    {inc.evidence_photos && inc.evidence_photos.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {inc.evidence_photos.map((src, idx) => (
+                          <a
+                            key={idx}
+                            href={src}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <img
+                              src={src}
+                              alt={`Evidence ${idx + 1}`}
+                              className="h-16 w-16 rounded-lg object-cover border border-slate-200 hover:opacity-90"
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+
+                    {inc.resolution_notes && (
+                      <p className="rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800">
+                        Admin Note: {inc.resolution_notes}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-2">
+                      <select
+                        value={incidentStatuses[inc.id] ?? currentStatus}
+                        onChange={(e) =>
+                          setIncidentStatuses((prev) => ({
+                            ...prev,
+                            [inc.id]: e.target.value,
+                          }))
+                        }
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold"
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="Under Review">Under Review</option>
+                        <option value="Resolved">Resolved</option>
+                        <option value="Rejected">Rejected</option>
+                      </select>
                       <input
-                        value={resolveNotes[inc.id] || ""}
+                        value={resolveNotes[inc.id] ?? inc.resolution_notes ?? ""}
                         onChange={(e) =>
                           setResolveNotes((prev) => ({
                             ...prev,
                             [inc.id]: e.target.value,
                           }))
                         }
-                        placeholder="Resolution note (e.g., Donor contacted & resolved)..."
-                        className="flex-1 min-w-[180px] rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-xs focus:border-emerald-500 focus:outline-none"
+                        placeholder="Resolution note for NGO..."
+                        className="flex-1 min-w-[180px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs focus:border-emerald-500 focus:outline-none"
                       />
                       <button
                         type="button"
-                        onClick={() => handleResolveIncident(inc.id)}
+                        onClick={() => handleUpdateIncidentStatus(inc.id, currentStatus)}
                         className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
                       >
-                        Resolve Incident
+                        Update Status &amp; Notify NGO
                       </button>
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

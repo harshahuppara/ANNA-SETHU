@@ -8,6 +8,7 @@ import type {
   MatchRecommendation,
   Organization,
   OrgRole,
+  PaymentConfig,
   RecipientNeed,
   TransportMode,
 } from "./types";
@@ -210,13 +211,27 @@ export const api = {
   reportIncident: (payload: {
     delivery_id?: string;
     donation_id?: string;
+    recipient_id?: string;
     reported_by: string;
+    reporter_role?: string;
+    issue_category?: string;
     reason: string;
     notes: string;
+    evidence_photos?: string[];
+    location_address?: string;
   }) =>
     request<Incident>("/incidents", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  updateIncidentStatus: (
+    incidentId: string,
+    complaint_status: string,
+    resolution_notes?: string
+  ) =>
+    request<Incident>(`/incidents/${incidentId}/status`, {
+      method: "POST",
+      body: JSON.stringify({ complaint_status, resolution_notes }),
     }),
   resolveIncident: (incidentId: string, resolution_notes: string) =>
     request<Incident>(`/incidents/${incidentId}/resolve`, {
@@ -252,6 +267,21 @@ export const api = {
       `/deliveries/${deliveryId}/volunteer-upi?upi_id=${encodeURIComponent(upiId)}`,
       { method: "POST" }
     ),
+  getPaymentConfig: () => request<PaymentConfig>("/payments/config"),
+  updatePaymentConfig: (payload: PaymentConfig) =>
+    request<PaymentConfig>("/payments/config", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  adminUpdatePaymentStatus: (
+    deliveryId: string,
+    payment_status: string,
+    utr_number?: string
+  ) =>
+    request<Delivery>(`/deliveries/${deliveryId}/payment-status`, {
+      method: "POST",
+      body: JSON.stringify({ payment_status, utr_number }),
+    }),
   markDeliveryPaid: (
     deliveryId: string,
     payment_method: "payer_submitted" | "paid_upi" | "paid_cash",
