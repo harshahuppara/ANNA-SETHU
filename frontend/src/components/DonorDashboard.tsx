@@ -32,7 +32,6 @@ import { getFoodImage } from "../utils/foodImages";
 import { ContactActions, ShareAlertButton } from "./ContactActions";
 import { DualMapView } from "./DualMapView";
 import { LiveRiderModal } from "./LiveRiderModal";
-import { UpiPayModal } from "./UpiPayModal";
 import { formatPrepAgo } from "./FoodDetailModal";
 import { VegBadge } from "./VegBadge";
 import { estimateRoadRoute } from "../utils/geo";
@@ -85,7 +84,6 @@ export function DonorDashboard({
 }: DonorDashboardProps) {
   const [activeTab, setActiveTab] = useState<"workspace" | "history">(initialTab);
   const [trackDelivery, setTrackDelivery] = useState<Delivery | null>(null);
-  const [payDelivery, setPayDelivery] = useState<Delivery | null>(null);
   const [showForm, setShowForm] = useState(true);
   const [foodRows, setFoodRows] = useState<
     {
@@ -1111,61 +1109,6 @@ export function DonorDashboard({
                 />
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {del.transport_mode === "volunteer_courier" && (() => {
-                    const don = donations.find((d) => d.id === del.donation_id);
-                    const foodCost =
-                      don?.is_discounted_sale && don.price_inr > 0
-                        ? Math.round(don.price_inr * del.quantity_claimed)
-                        : 0;
-                    const riderFee = Math.round(
-                      del.rider_fee_inr && del.rider_fee_inr > 0
-                        ? del.rider_fee_inr
-                        : 25 + del.est_distance_km * 8
-                    );
-                    const isDonorPayer = del.rider_payer !== "recipient";
-                    const canPayNow =
-                      del.status === "picked_up" || del.status === "completed";
-                    return (
-                      <>
-                        <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700">
-                          Food: {foodCost > 0 ? `₹${foodCost}` : "FREE"}
-                        </span>
-                        <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
-                          Rider Fee: ₹{riderFee} (
-                          {isDonorPayer ? "Donor Pays" : "Recipient Pays"})
-                        </span>
-                        {del.payment_status === "paid_upi" ||
-                        del.payment_status === "paid_cash" ? (
-                          <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                            {del.payment_status === "paid_upi"
-                              ? `Confirmed UPI ✓${del.utr_number ? ` (${del.utr_number})` : ""}`
-                              : "Confirmed Cash ✓"}
-                          </span>
-                        ) : del.payment_status === "payer_submitted" ? (
-                          <span className="rounded-lg bg-blue-100 px-2.5 py-1 text-[11px] font-bold text-blue-800">
-                            Submitted ({del.utr_number || "Paid"}) • Waiting Rider Confirm
-                          </span>
-                        ) : !isDonorPayer ? (
-                          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                            Paid by Recipient
-                          </span>
-                        ) : !canPayNow ? (
-                          <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500">
-                            Pay ₹{riderFee} after Pickup
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setPayDelivery(del)}
-                            className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600"
-                          >
-                            <IndianRupee className="h-3.5 w-3.5" />
-                            Pay Rider ₹{riderFee} (UPI / QR)
-                          </button>
-                        )}
-                      </>
-                    );
-                  })()}
                   {del.transport_mode === "volunteer_courier" && del.status !== "completed" && (
                     <button
                       type="button"
@@ -1325,15 +1268,6 @@ export function DonorDashboard({
           organizations={allOrgs}
           onRefresh={onRefresh}
           onClose={() => setTrackDelivery(null)}
-          onToast={onToast}
-        />
-      )}
-      {payDelivery && (
-        <UpiPayModal
-          delivery={deliveries.find((d) => d.id === payDelivery.id) || payDelivery}
-          donation={donations.find((d) => d.id === payDelivery.donation_id)}
-          onClose={() => setPayDelivery(null)}
-          onRefresh={onRefresh}
           onToast={onToast}
         />
       )}

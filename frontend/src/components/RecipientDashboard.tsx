@@ -60,7 +60,6 @@ export function RecipientDashboard({
   const [trackDelivery, setTrackDelivery] = useState<Delivery | null>(null);
   const [payDelivery, setPayDelivery] = useState<Delivery | null>(null);
   const [needVolunteer, setNeedVolunteer] = useState(false);
-  const [riderPayer, setRiderPayer] = useState<"donor" | "recipient">("donor");
 
   const [showNeedForm, setShowNeedForm] = useState(false);
   const [needQty, setNeedQty] = useState(35);
@@ -121,7 +120,6 @@ export function RecipientDashboard({
     setBeneficiaries(defaultQty);
     const wantsVol = Boolean(don.need_volunteer);
     setNeedVolunteer(wantsVol);
-    setRiderPayer((don.rider_payer as "donor" | "recipient") || "donor");
     setTransportMode(wantsVol ? "volunteer_courier" : "recipient_pickup");
   };
 
@@ -142,7 +140,7 @@ export function RecipientDashboard({
         beneficiaries_count: Number(beneficiaries),
         transport_mode: effectiveMode,
         need_volunteer: effectiveNeedVol,
-        rider_payer: riderPayer,
+        rider_payer: "recipient",
       });
       onToast(
         `Request sent for ${del.quantity_claimed} ${selectedDonation.quantity_unit || "portions"}! Waiting for ${del.donor_name} to approve.`
@@ -712,7 +710,6 @@ export function RecipientDashboard({
                           ? del.rider_fee_inr
                           : 25 + del.est_distance_km * 8
                       );
-                      const isRecipientPayer = del.rider_payer === "recipient";
                       const canPayNow =
                         del.status === "picked_up" || del.status === "completed";
                       return (
@@ -721,8 +718,7 @@ export function RecipientDashboard({
                             Food: {foodCost > 0 ? `₹${foodCost}` : "FREE"}
                           </span>
                           <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
-                            Rider Fee: ₹{riderFee} (
-                            {isRecipientPayer ? "Recipient Pays" : "Donor Pays"})
+                            Rider Fee: ₹{riderFee} (Recipient Pays)
                           </span>
                           {del.payment_status === "paid_upi" ||
                           del.payment_status === "paid_cash" ? (
@@ -734,10 +730,6 @@ export function RecipientDashboard({
                           ) : del.payment_status === "payer_submitted" ? (
                             <span className="rounded-lg bg-blue-100 px-2.5 py-1 text-[11px] font-bold text-blue-800">
                               Submitted ({del.utr_number || "Paid"}) • Waiting Rider Confirm
-                            </span>
-                          ) : !isRecipientPayer ? (
-                            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                              Paid by Donor
                             </span>
                           ) : !canPayNow ? (
                             <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500">
@@ -1019,20 +1011,13 @@ export function RecipientDashboard({
                       </strong>{" "}
                       (₹25 + ₹8/km)
                     </span>
-                    <select
-                      value={riderPayer}
-                      onChange={(e) =>
-                        setRiderPayer(e.target.value as "donor" | "recipient")
-                      }
-                      className="rounded-lg border border-emerald-200 bg-white px-2 py-1 font-bold text-slate-800"
-                    >
-                      <option value="donor">Donor Pays Rider</option>
-                      <option value="recipient">Recipient Pays Rider</option>
-                    </select>
+                    <span className="rounded-lg bg-amber-100 px-2.5 py-1 font-bold text-amber-900">
+                      Recipient Pays Rider
+                    </span>
                   </div>
                 ) : (
                   <p className="text-[11px] text-slate-500">
-                    Both unchecked = Self Pickup / Donor Drop (not sent to Volunteer Board).
+                    Unchecked = Self Pickup / Donor Drop (not sent to Volunteer Board).
                   </p>
                 )}
               </div>

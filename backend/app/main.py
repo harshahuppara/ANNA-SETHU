@@ -268,17 +268,28 @@ def _public_org(org: Organization) -> Organization:
 def login_organization(payload: LoginRequest):
     uname = payload.username.strip().lower()
     org = next(
-        (o for o in store.organizations.values() if (o.username or "").strip().lower() == uname),
+        (
+            o
+            for o in store.organizations.values()
+            if (o.username or "").strip().lower() == uname
+            and (payload.role is None or o.role == payload.role)
+        ),
         None,
     )
-    if not org or not org.password_hash or not _verify_password(payload.password, org.password_hash):
+    if not org:
+        other = next(
+            (o for o in store.organizations.values() if (o.username or "").strip().lower() == uname),
+            None,
+        )
+        if other and payload.role:
+            raise HTTPException(
+                status_code=403,
+                detail=f"This account is registered as a {other.role.value}, not {payload.role.value}.",
+            )
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
-    if payload.role and org.role != payload.role:
-        raise HTTPException(
-            status_code=403,
-            detail=f"This account is registered as a {org.role.value}, not {payload.role.value}.",
-        )
+    if not org.password_hash or not _verify_password(payload.password, org.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
 
     if org.account_status == AccountStatus.PENDING_ADMIN_APPROVAL:
         raise HTTPException(
@@ -386,12 +397,16 @@ def register_organization(payload: RegisterOrgRequest):
 
     if norm_username:
         taken = any(
-            (o.username or "").strip().lower() == norm_username
+            o.role == payload.role
+            and (o.username or "").strip().lower() == norm_username
             and (o.email or "").strip().lower() != norm_email
             for o in store.organizations.values()
         )
         if taken:
-            raise HTTPException(status_code=400, detail="Username is already taken. Please choose another.")
+            raise HTTPException(
+                status_code=400,
+                detail=f"Username is already taken for {payload.role.value}. Please choose another.",
+            )
 
     pwd_hash = _hash_password(payload.password) if payload.password else None
 
@@ -633,7 +648,7 @@ def claim_donation(donation_id: str, payload: ClaimDonationRequest):
         TransportMode.volunteer_courier if needs_rider else payload.transport_mode
     )
     rider_fee = round(25.0 + road_km * 8.0, 0) if needs_rider else 0.0
-    payer = payload.rider_payer or donation.rider_payer or "donor"
+    payer = "recipient"
     pay_status = "unpaid" if needs_rider else "not_applicable"
 
     pickup_otp = f"FB-{random.randint(1000, 9999)}"

@@ -179,6 +179,17 @@ export function VolunteerDashboard({
   const completedCount = myRuns.filter((d) => d.status === "completed").length;
   const rescuePoints = myRuns.length * 50 + completedCount * 50;
 
+  const pendingPayments = deliveries.filter(
+    (d) =>
+      d.transport_mode === "volunteer_courier" &&
+      d.payment_status === "payer_submitted"
+  );
+  const completedRuns = deliveries.filter(
+    (d) =>
+      d.transport_mode === "volunteer_courier" &&
+      d.status === "completed"
+  );
+
   // 3. Urgent-First Sorting (earliest expiry + shortest distance)
   const readyRuns = useMemo(() => {
     const donMap = new Map(donations.map((d) => [d.id, d]));
@@ -419,6 +430,61 @@ export function VolunteerDashboard({
         </div>
       </div>
 
+      {/* Pending Receiver Payment Confirmations (Visible even after delivery is marked completed) */}
+      {pendingPayments.length > 0 && (
+        <div className="rounded-2xl border-2 border-blue-300 bg-blue-50/90 p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <IndianRupee className="h-5 w-5 text-blue-700" />
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-blue-900">
+                Payment Confirmations Required ({pendingPayments.length})
+              </h3>
+            </div>
+            <span className="text-xs font-semibold text-blue-700">
+              Verify you received the amount and click Confirm
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {pendingPayments.map((del) => {
+              const fee = Math.round(
+                del.rider_fee_inr && del.rider_fee_inr > 0
+                  ? del.rider_fee_inr
+                  : 25 + del.est_distance_km * 8
+              );
+              const isCash = del.utr_number === "CASH";
+              return (
+                <div
+                  key={del.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-white p-3.5 text-xs shadow-sm"
+                >
+                  <div>
+                    <p className="font-bold text-slate-900">
+                      {del.food_name} • ₹{fee}
+                    </p>
+                    <p className="text-slate-600">
+                      Paid by: <strong>{del.recipient_name}</strong>
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] font-bold text-blue-700">
+                      {isCash ? "Method: Cash on Handover" : `UPI Ref / UTR: ${del.utr_number}`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleConfirmPaid(del, isCash ? "paid_cash" : "paid_upi")
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Confirm Payment Received
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Multi-Stop Pooled Route Banner */}
       {pooledSavings && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-5 py-3 text-xs font-semibold text-blue-900 shadow-sm">
@@ -525,7 +591,7 @@ export function VolunteerDashboard({
                                 ? del.rider_fee_inr
                                 : 25 + del.est_distance_km * 8
                             )}{" "}
-                            ({del.rider_payer === "recipient" ? "Recipient Pays" : "Donor Pays"})
+                            ({del.rider_payer === "recipient" ? "Recipient Pays" : "Recipient Pays"})
                           </span>
                           {del.payment_status === "paid_upi" || del.payment_status === "paid_cash" ? (
                             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
@@ -681,6 +747,75 @@ export function VolunteerDashboard({
                 </div>
               );
             })
+          )}
+
+          {/* Completed Runs & Payout Status */}
+          {completedRuns.length > 0 && (
+            <div className="pt-2 space-y-2.5">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                Completed Deliveries &amp; Payouts ({completedRuns.length})
+              </h3>
+              {completedRuns.map((del) => {
+                const fee = Math.round(
+                  del.rider_fee_inr && del.rider_fee_inr > 0
+                    ? del.rider_fee_inr
+                    : 25 + del.est_distance_km * 8
+                );
+                return (
+                  <div
+                    key={del.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs shadow-sm"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">
+                        {del.food_name} • ₹{fee}
+                      </p>
+                      <p className="text-slate-600">
+                        {del.donor_name} → {del.recipient_name}
+                      </p>
+                    </div>
+                    {del.payment_status === "paid_upi" || del.payment_status === "paid_cash" ? (
+                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-bold text-emerald-800">
+                        {del.payment_status === "paid_upi"
+                          ? `Confirmed UPI ✓${del.utr_number ? ` (${del.utr_number})` : ""}`
+                          : "Confirmed Cash ✓"}
+                      </span>
+                    ) : del.payment_status === "payer_submitted" ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleConfirmPaid(
+                            del,
+                            del.utr_number === "CASH" ? "paid_cash" : "paid_upi"
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Confirm Received ({del.utr_number || "Paid"})
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmPaid(del, "paid_upi")}
+                          className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          Confirm Paid (UPI)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmPaid(del, "paid_cash")}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          Cash
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
 
