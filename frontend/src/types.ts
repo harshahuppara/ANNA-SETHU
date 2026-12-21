@@ -1,4 +1,4 @@
-export type OrgRole = "donor" | "recipient";
+export type OrgRole = "donor" | "recipient" | "volunteer";
 export type ActiveView = "landing" | "donor" | "recipient" | "admin" | "volunteer" | "impact";
 export type Language = "en" | "kn" | "hi";
 

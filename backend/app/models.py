@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 class OrgRole(str, Enum):
     donor = "donor"
     recipient = "recipient"
+    volunteer = "volunteer"
 
 
 class OrgType(str, Enum):
@@ -19,6 +20,9 @@ class OrgType(str, Enum):
     ngo = "ngo"
     shelter = "shelter"
     community_kitchen = "community_kitchen"
+    bike = "bike"
+    auto = "auto"
+    van = "van"
 
 
 class FoodCategory(str, Enum):

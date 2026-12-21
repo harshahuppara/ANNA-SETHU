@@ -283,7 +283,7 @@ export function AdminDashboard({
                     <div className="space-y-1">
                       <p className="font-bold text-slate-900">{don.food_name}</p>
                       <p className="text-xs text-slate-600">
-                        {don.donor_name} • {don.total_quantity} portions •{" "}
+                        {don.donor_name} • {don.total_quantity} {don.quantity_unit || "portions"} •{" "}
                         {don.storage_instructions}
                       </p>
                       <div className="flex flex-wrap gap-1.5 pt-1 text-[11px] font-medium text-emerald-700">
@@ -315,6 +315,46 @@ export function AdminDashboard({
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {donations.some((d) => d.safety_status !== "pending_review") && (
+              <div className="border-t border-slate-100 pt-4 space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Reviewed Food Posts
+                </h4>
+                {donations
+                  .filter((d) => d.safety_status !== "pending_review")
+                  .slice(0, 10)
+                  .map((don) => (
+                    <div
+                      key={don.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-2.5 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900">{don.food_name}</p>
+                        <p className="text-slate-500">
+                          {don.donor_name} • {don.remaining_quantity} / {don.total_quantity}{" "}
+                          {don.quantity_unit || "portions"}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold ${
+                          don.safety_status === "approved"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-rose-100 text-rose-700"
+                        }`}
+                      >
+                        {don.safety_status === "approved" ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" /> Approved
+                          </>
+                        ) : (
+                          "Rejected"
+                        )}
+                      </span>
+                    </div>
+                  ))}
               </div>
             )}
           </div>
@@ -349,6 +389,8 @@ export function AdminDashboard({
                             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                               org.role === "donor"
                                 ? "bg-emerald-100 text-emerald-700"
+                                : org.role === "volunteer"
+                                ? "bg-purple-100 text-purple-700"
                                 : "bg-blue-100 text-blue-700"
                             }`}
                           >
@@ -383,7 +425,7 @@ export function AdminDashboard({
                             <span>Structure: <strong>{org.legal_structure.toUpperCase()}</strong></span>
                           )}
                           <span>
-                            Reg ID / FSSAI:{" "}
+                            {org.role === "volunteer" ? "UPI ID: " : "Reg ID / FSSAI: "}
                             <strong className="font-mono">{org.license_id || "Not provided"}</strong>
                           </span>
                           {org.darpan_id && (
@@ -425,31 +467,45 @@ export function AdminDashboard({
                       />
                       <button
                         type="button"
+                        disabled={status === "APPROVED"}
                         onClick={() => handleReviewRegistration(org.id, "APPROVED")}
-                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                        className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                          status === "APPROVED"
+                            ? "bg-emerald-100 text-emerald-800 cursor-default"
+                            : "bg-emerald-600 text-white hover:bg-emerald-700"
+                        }`}
                       >
-                        Approve
+                        {status === "APPROVED" ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" /> Approved
+                          </>
+                        ) : (
+                          "Approve"
+                        )}
                       </button>
                       <button
                         type="button"
+                        disabled={status === "NEEDS_CORRECTION"}
                         onClick={() => handleReviewRegistration(org.id, "NEEDS_CORRECTION")}
-                        className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600"
+                        className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-60"
                       >
-                        Request Corrections
+                        {status === "NEEDS_CORRECTION" ? "Corrections Requested" : "Request Corrections"}
                       </button>
                       <button
                         type="button"
+                        disabled={status === "REJECTED"}
                         onClick={() => handleReviewRegistration(org.id, "REJECTED")}
-                        className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                        className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
                       >
-                        Reject
+                        {status === "REJECTED" ? "Rejected" : "Reject"}
                       </button>
                       <button
                         type="button"
+                        disabled={status === "SUSPENDED"}
                         onClick={() => handleReviewRegistration(org.id, "SUSPENDED")}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                       >
-                        Suspend
+                        {status === "SUSPENDED" ? "Suspended" : "Suspend"}
                       </button>
                     </div>
                   </div>

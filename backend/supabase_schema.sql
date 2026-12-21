@@ -4,7 +4,7 @@
 create table if not exists organizations (
   id text primary key,
   name text not null,
-  role text not null check (role in ('donor', 'recipient')),
+  role text not null check (role in ('donor', 'recipient', 'volunteer')),
   org_type text not null,
   address text not null,
   city text not null default 'Mysuru',
