@@ -64,6 +64,7 @@ export function DualMapView({
   const leafletMapRef = useRef<L.Map | null>(null);
   const vehicleMarkerRef = useRef<L.Marker | null>(null);
   const [mapMode, setMapMode] = useState<"google" | "voyager">("voyager");
+  const [mapVersion, setMapVersion] = useState(0);
   const [satellite, setSatellite] = useState(false);
   const [liveRoute, setLiveRoute] = useState<{
     distanceKm: number;
@@ -98,7 +99,9 @@ export function DualMapView({
 
         const center = selectedOrigin
           ? { lat: selectedOrigin.lat, lng: selectedOrigin.lng }
-          : { lat: 12.308, lng: 76.64 };
+          : organizations.length > 0
+          ? { lat: organizations[0].latitude, lng: organizations[0].longitude }
+          : { lat: 20.5937, lng: 78.9629 };
 
         const gmap = new window.google.maps.Map(containerRef.current, {
           center,
@@ -163,11 +166,13 @@ export function DualMapView({
 
       const center: [number, number] = selectedOrigin
         ? [selectedOrigin.lat, selectedOrigin.lng]
-        : [12.308, 76.64];
+        : organizations.length > 0
+        ? [organizations[0].latitude, organizations[0].longitude]
+        : [20.5937, 78.9629];
 
       const map = L.map(containerRef.current, {
         center,
-        zoom: 13,
+        zoom: selectedOrigin || organizations.length > 0 ? 13 : 5,
         zoomControl: true,
       });
 
@@ -187,16 +192,15 @@ export function DualMapView({
         maxZoom: 19,
       }).addTo(map);
 
-      // Plot all organizations with crisp Google-style pin badges
+      // Plot all organizations (Donors = D, Recipients = R, Volunteers = V)
       organizations.forEach((org) => {
         const isDonor = org.role === "donor";
+        const isVolunteer = org.role === "volunteer";
+        const pinColor = isDonor ? "#059669" : isVolunteer ? "#9333ea" : "#1a73e8";
+        const pinText = isDonor ? "D" : isVolunteer ? "V" : "R";
         const icon = L.divIcon({
           className: "custom-map-pin",
-          html: `<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${
-            isDonor ? "#059669" : "#1a73e8"
-          };color:#ffffff;font-weight:800;font-size:11px;border:2.5px solid #ffffff;box-shadow:0 3px 8px rgba(0,0,0,0.3);">${
-            isDonor ? "D" : "R"
-          }</div>`,
+          html: `<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${pinColor};color:#ffffff;font-weight:800;font-size:11px;border:2.5px solid #ffffff;box-shadow:0 3px 8px rgba(0,0,0,0.3);">${pinText}</div>`,
           iconSize: [28, 28],
           iconAnchor: [14, 14],
         });
@@ -205,7 +209,7 @@ export function DualMapView({
         marker.bindPopup(
           `<div style="min-width:170px">
             <div style="font-weight:700;font-size:13px;color:#0f172a">${org.name}</div>
-            <div style="font-size:11px;color:#475569;margin-top:2px">${org.org_type.toUpperCase()} • ${org.address}, ${org.city}</div>
+            <div style="font-size:11px;color:#475569;margin-top:2px">${org.role.toUpperCase()} • ${org.org_type.toUpperCase()} • ${org.address}, ${org.city}</div>
             <div style="font-size:11px;color:#059669;margin-top:4px;font-weight:600">${org.contact_phone}</div>
           </div>`
         );
@@ -279,10 +283,16 @@ export function DualMapView({
         L.marker(midPoint, { icon: distBadge, interactive: false }).addTo(map);
 
         map.fitBounds(routeLine.getBounds().pad(0.28));
+      } else if (organizations.length > 1 && !selectedOrigin) {
+        const bounds = L.latLngBounds(
+          organizations.map((o) => [o.latitude, o.longitude] as [number, number])
+        );
+        map.fitBounds(bounds.pad(0.25));
       }
 
       leafletMapRef.current = map;
       setMapMode("voyager");
+      setMapVersion((v) => v + 1);
     };
 
     (async () => {
@@ -356,6 +366,9 @@ export function DualMapView({
     if (vehicleMarkerRef.current) {
       vehicleMarkerRef.current.setLatLng([liveVehicle.lat, liveVehicle.lng]);
       vehicleMarkerRef.current.setIcon(icon);
+      if (!map.getBounds().contains([liveVehicle.lat, liveVehicle.lng])) {
+        map.panTo([liveVehicle.lat, liveVehicle.lng], { animate: true });
+      }
     } else {
       const marker = L.marker([liveVehicle.lat, liveVehicle.lng], {
         icon,
@@ -367,7 +380,7 @@ export function DualMapView({
       vehicleMarkerRef.current = marker;
       map.setView([liveVehicle.lat, liveVehicle.lng], Math.max(map.getZoom(), 14));
     }
-  }, [liveVehicle]);
+  }, [liveVehicle, mapVersion]);
 
   const gmapsDirectionsUrl =
     selectedOrigin && selectedDestination
@@ -389,6 +402,12 @@ export function DualMapView({
               R
             </span>
             Recipient
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-purple-600 text-[9px] font-bold text-white">
+              V
+            </span>
+            Volunteer
           </span>
         </div>
 

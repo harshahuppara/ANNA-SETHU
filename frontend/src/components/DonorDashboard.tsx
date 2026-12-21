@@ -114,8 +114,6 @@ export function DonorDashboard({
     "bring_own"
   );
   const [imageUrl, setImageUrl] = useState("");
-  const [imageName, setImageName] = useState("");
-  const [aiHint, setAiHint] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const [selectedDonation, setSelectedDonation] = useState<Donation | null>(null);
@@ -238,30 +236,9 @@ export function DonorDashboard({
     onToast(`Loaded your last donation: "${last.food_name}"!`);
   };
 
-  const handleAiAssist = async (imgBase64?: string, imgName?: string) => {
-    try {
-      const res = await api.aiAssistDonation(
-        aiHint || foodRows[0]?.foodName || "veg meal trays",
-        imgName || imageName || undefined,
-        imgBase64 || (imageUrl.startsWith("data:") ? imageUrl : undefined)
-      );
-      updateRow(0, {
-        foodName: res.suggested_food_name,
-        category: res.suggested_category,
-        quantity: res.suggested_portions,
-      });
-      setStorage(res.suggested_storage);
-      setAllergens(res.suggested_allergens || "Check with kitchen");
-      onToast(`Smart Scanner (${res.source}) filled food details!`);
-    } catch {
-      onToast("AI Scanner unavailable; please fill manually.");
-    }
-  };
-
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setImageName(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -320,7 +297,6 @@ export function DonorDashboard({
         },
       ]);
       setImageUrl("");
-      setImageName("");
       setShowForm(false);
       await onRefresh();
     } catch (err: unknown) {
@@ -622,20 +598,6 @@ export function DonorDashboard({
                   Repeat Last Donation
                 </button>
               )}
-              <input
-                value={aiHint}
-                onChange={(e) => setAiHint(e.target.value)}
-                placeholder="e.g., buffet biryani or bakery buns..."
-                className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => handleAiAssist()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Smart Food Scanner
-              </button>
             </div>
           </div>
 
@@ -857,7 +819,7 @@ export function DonorDashboard({
                     Upload Leftover Food Photo
                   </p>
                   <p className="text-xs text-slate-600">
-                    Recipients will see this photo on the Home Page &amp; Recipient Board.
+                    Recipients &amp; Volunteers will see this exact photo on every dashboard. If no photo is uploaded, a matching food photo is shown automatically.
                   </p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm">
@@ -870,16 +832,6 @@ export function DonorDashboard({
                         className="hidden"
                       />
                     </label>
-                    {imageUrl && (
-                      <button
-                        type="button"
-                        onClick={() => handleAiAssist(imageUrl, imageName)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
-                      >
-                        <Camera className="h-4 w-4" />
-                        Scan Photo with AI
-                      </button>
-                    )}
                   </div>
                 </div>
               </div>

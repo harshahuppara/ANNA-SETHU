@@ -14,6 +14,7 @@ import {
 import { api } from "../api";
 import { geocodeIndianAddress } from "../utils/geo";
 import { ForgotPasswordPanel } from "./ForgotPasswordPanel";
+import { LocationPickerMap } from "./LocationPickerMap";
 
 export type VehicleType = "bike" | "auto" | "van";
 
@@ -42,6 +43,8 @@ export function VolunteerLoginCard({ onLogin, onToast }: VolunteerLoginCardProps
   const [phone, setPhone] = useState("+91");
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
+  const [pinnedLat, setPinnedLat] = useState<number | null>(null);
+  const [pinnedLng, setPinnedLng] = useState<number | null>(null);
   const [vehicle, setVehicle] = useState<VehicleType>("bike");
   const [upiId, setUpiId] = useState("");
   const [email, setEmail] = useState("");
@@ -137,10 +140,13 @@ export function VolunteerLoginCard({ onLogin, onToast }: VolunteerLoginCardProps
     }
     setLoading(true);
     try {
-      const { lat, lng } = await geocodeIndianAddress(
-        city.trim() || "Mysuru",
-        address.trim() || city.trim() || "India"
-      );
+      const { lat, lng } =
+        pinnedLat !== null && pinnedLng !== null
+          ? { lat: pinnedLat, lng: pinnedLng }
+          : await geocodeIndianAddress(
+              city.trim() || "India",
+              address.trim() || city.trim() || "India"
+            );
       const created = await api.registerOrganization({
         name: name.trim(),
         role: "volunteer",
@@ -343,6 +349,18 @@ export function VolunteerLoginCard({ onLogin, onToast }: VolunteerLoginCardProps
               />
             </div>
           </div>
+
+          <LocationPickerMap
+            city={city}
+            address={address}
+            lat={pinnedLat}
+            lng={pinnedLng}
+            onChange={(la, ln) => {
+              setPinnedLat(la);
+              setPinnedLng(ln);
+            }}
+            onToast={onToast}
+          />
 
           <div>
             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">

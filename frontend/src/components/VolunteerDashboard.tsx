@@ -18,6 +18,7 @@ import {
 import { api } from "../api";
 import type { Delivery, Donation, Organization } from "../types";
 import { estimateRoadRoute } from "../utils/geo";
+import { getFoodImage } from "../utils/foodImages";
 import { ContactActions } from "./ContactActions";
 import { DualMapView } from "./DualMapView";
 import type { VehicleType, VolunteerProfile } from "./VolunteerLoginCard";
@@ -75,7 +76,7 @@ export function VolunteerDashboard({
     if (!targetDel) return;
     const t = setTimeout(() => {
       api.updateDeliveryLocation(targetDel.id, livePos.lat, livePos.lng, vehicle).catch(() => {});
-    }, 800);
+    }, 400);
     return () => clearTimeout(t);
   }, [livePos, vehicle, selectedDelivery, deliveries]);
 
@@ -550,6 +551,13 @@ export function VolunteerDashboard({
                         className="mt-1 h-4 w-4 rounded text-blue-600"
                         title="Add to multi-stop pooled route"
                       />
+                      {don && (
+                        <img
+                          src={getFoodImage(don)}
+                          alt={del.food_name}
+                          className="h-12 w-12 shrink-0 rounded-xl object-cover border border-slate-100"
+                        />
+                      )}
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <p className="font-bold text-slate-900">{del.food_name}</p>
@@ -679,6 +687,21 @@ export function VolunteerDashboard({
                           compact
                         />
                       </div>
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&${
+                          livePos ? `origin=${livePos.lat},${livePos.lng}&` : ""
+                        }destination=${
+                          del.status === "reserved"
+                            ? `${del.donor_lat},${del.donor_lng}`
+                            : `${del.recipient_lat},${del.recipient_lng}`
+                        }&travelmode=driving`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 font-bold text-blue-700 hover:bg-blue-100"
+                      >
+                        <Navigation className="h-3 w-3" />
+                        {del.status === "reserved" ? "Navigate to Donor" : "Navigate to Recipient"}
+                      </a>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">

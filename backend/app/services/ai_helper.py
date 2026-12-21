@@ -1,6 +1,3 @@
-import json
-import httpx
-from app.config import GEMINI_API_KEY, OPENROUTER_API_KEY
 from app.models import AiAssistResponse, FoodCategory
 
 
@@ -9,74 +6,7 @@ async def generate_donation_suggestion(
     image_name: str | None = None,
     image_base64: str | None = None,
 ) -> AiAssistResponse:
-    """
-    Smart Camera Food Scanner & Text Assistant.
-    Uses Gemini Vision when GEMINI_API_KEY + image_base64 are provided;
-    otherwise uses Gemini/OpenRouter text or deterministic demo fallback.
-    """
-    prompt = (
-        "You are a surplus food scanner for Anna Sethu. Analyze the food photo or donor note "
-        f"'{hint}' (filename: '{image_name or 'none'}') and return strict JSON with keys: "
-        "suggested_food_name (string), suggested_category (one of: cooked_veg, cooked_nonveg, bakery, packaged, raw), "
-        "suggested_portions (integer), suggested_storage (string), suggested_allergens (string)."
-    )
-
-    if GEMINI_API_KEY:
-        try:
-            parts: list[dict] = [{"text": prompt}]
-            if image_base64 and "," in image_base64:
-                header, b64_data = image_base64.split(",", 1)
-                mime = "image/jpeg"
-                if "image/png" in header:
-                    mime = "image/png"
-                elif "image/webp" in header:
-                    mime = "image/webp"
-                parts.append({"inline_data": {"mime_type": mime, "data": b64_data}})
-
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.post(url, json={"contents": [{"parts": parts}]})
-                if resp.status_code == 200:
-                    text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-                    cleaned = text.strip().removeprefix("```json").removesuffix("```").strip()
-                    parsed = json.loads(cleaned)
-                    return AiAssistResponse(
-                        suggested_food_name=parsed["suggested_food_name"],
-                        suggested_category=FoodCategory(parsed["suggested_category"]),
-                        suggested_portions=int(parsed["suggested_portions"]),
-                        suggested_storage=parsed["suggested_storage"],
-                        suggested_allergens=parsed.get("suggested_allergens", "Check with kitchen"),
-                        source="gemini_vision" if image_base64 else "gemini",
-                    )
-        except Exception:
-            pass
-
-    if OPENROUTER_API_KEY:
-        try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                resp = await client.post(
-                    "https://openrouter.ai/api/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}"},
-                    json={
-                        "model": "google/gemini-2.0-flash-001",
-                        "messages": [{"role": "user", "content": prompt}],
-                    },
-                )
-                if resp.status_code == 200:
-                    text = resp.json()["choices"][0]["message"]["content"]
-                    cleaned = text.strip().removeprefix("```json").removesuffix("```").strip()
-                    parsed = json.loads(cleaned)
-                    return AiAssistResponse(
-                        suggested_food_name=parsed["suggested_food_name"],
-                        suggested_category=FoodCategory(parsed["suggested_category"]),
-                        suggested_portions=int(parsed["suggested_portions"]),
-                        suggested_storage=parsed["suggested_storage"],
-                        suggested_allergens=parsed.get("suggested_allergens", "Check with kitchen"),
-                        source="openrouter",
-                    )
-        except Exception:
-            pass
-
+    """Rule-based food suggestion fallback (no Gemini API key used)."""
     # Deterministic Demo Vision/Text Fallback
     low = f"{hint} {image_name or ''}".lower()
     if any(k in low for k in ["bread", "bun", "cake", "pastry", "bakery", "croissant"]):

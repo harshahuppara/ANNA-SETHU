@@ -4,6 +4,7 @@ import { api } from "../api";
 import type { Organization, OrgRole } from "../types";
 import { geocodeIndianAddress } from "../utils/geo";
 import { ForgotPasswordPanel } from "./ForgotPasswordPanel";
+import { LocationPickerMap } from "./LocationPickerMap";
 
 interface RoleOnboardingCardProps {
   role: OrgRole;
@@ -37,6 +38,8 @@ export function RoleOnboardingCard({
   const [otpLoading, setOtpLoading] = useState(false);
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
+  const [pinnedLat, setPinnedLat] = useState<number | null>(null);
+  const [pinnedLng, setPinnedLng] = useState<number | null>(null);
   const [licenseId, setLicenseId] = useState("");
   const [darpanId, setDarpanId] = useState("");
   const [regCertificateUrl, setRegCertificateUrl] = useState("");
@@ -208,7 +211,10 @@ export function RoleOnboardingCard({
       return;
     }
     setSaving(true);
-    const { lat, lng } = await geocodeIndianAddress(city, address);
+    const { lat, lng } =
+      pinnedLat !== null && pinnedLng !== null
+        ? { lat: pinnedLat, lng: pinnedLng }
+        : await geocodeIndianAddress(city, address);
 
     const displayName = ownerName.trim()
       ? `${workspaceName.trim()} (${ownerName.trim()})`
@@ -576,6 +582,18 @@ export function RoleOnboardingCard({
                 />
               </div>
             </div>
+
+            <LocationPickerMap
+              city={city}
+              address={address}
+              lat={pinnedLat}
+              lng={pinnedLng}
+              onChange={(la, ln) => {
+                setPinnedLat(la);
+                setPinnedLng(ln);
+              }}
+              onToast={onToast}
+            />
 
             <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
