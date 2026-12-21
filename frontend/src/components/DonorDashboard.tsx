@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Award,
-  Bike,
   Camera,
   Clock,
   History,
@@ -116,8 +115,6 @@ export function DonorDashboard({
   const [containerPolicy, setContainerPolicy] = useState<"bring_own" | "return_next_day">(
     "bring_own"
   );
-  const [needVolunteer, setNeedVolunteer] = useState(false);
-  const [riderPayer, setRiderPayer] = useState<"donor" | "recipient">("donor");
   const [imageUrl, setImageUrl] = useState("");
   const [imageName, setImageName] = useState("");
   const [aiHint, setAiHint] = useState("");
@@ -309,8 +306,6 @@ export function DonorDashboard({
           price_inr: row.isDiscountedSale ? Number(row.priceInr) : 0,
           allergens,
           container_policy: containerPolicy,
-          need_volunteer: needVolunteer,
-          rider_payer: riderPayer,
         });
       }
       onToast(`${validRows.length} food item(s) published! Now live on Home Page & Recipient Board.`);
@@ -844,41 +839,6 @@ export function DonorDashboard({
             </div>
           </div>
 
-          {/* Need Volunteer Rider Checkbox & Payout Preference */}
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-slate-900">
-                <input
-                  type="checkbox"
-                  checked={needVolunteer}
-                  onChange={(e) => setNeedVolunteer(e.target.checked)}
-                  className="h-4 w-4 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
-                />
-                <Bike className="h-4 w-4 text-emerald-600" />
-                Need Volunteer Rider for Pickup &amp; Delivery?
-              </label>
-              {needVolunteer ? (
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-semibold text-slate-600">Who pays rider fee?</span>
-                  <select
-                    value={riderPayer}
-                    onChange={(e) =>
-                      setRiderPayer(e.target.value as "donor" | "recipient")
-                    }
-                    className="rounded-xl border border-emerald-200 bg-white px-2.5 py-1.5 font-bold text-slate-800"
-                  >
-                    <option value="donor">Donor Pays (₹25 + ₹8/km)</option>
-                    <option value="recipient">Recipient Pays (₹25 + ₹8/km)</option>
-                  </select>
-                </div>
-              ) : (
-                <span className="text-[11px] font-medium text-slate-500">
-                  Leave unchecked if Recipient will pick up directly (no volunteer needed).
-                </span>
-              )}
-            </div>
-          </div>
-
           {/* Larger Upload Image Section */}
           <div className="rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 p-6">
             <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
@@ -1127,6 +1087,22 @@ export function DonorDashboard({
                 </span>
               </div>
 
+              {del.status === "reserved" && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-blue-300 bg-blue-50 px-4 py-3">
+                  <div>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">
+                      Volunteer Pickup OTP
+                    </p>
+                    <p className="text-xs text-blue-600">
+                      Share this code with the Volunteer at pickup
+                    </p>
+                  </div>
+                  <span className="rounded-xl bg-white px-4 py-2 font-mono text-2xl sm:text-3xl font-extrabold tracking-widest text-blue-900 shadow-sm border border-blue-200">
+                    {del.pickup_otp}
+                  </span>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
                 <ContactActions
                   phone={del.recipient_phone}
@@ -1135,38 +1111,61 @@ export function DonorDashboard({
                 />
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {del.status === "reserved" && (
-                    <span className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-800">
-                      Pickup OTP: {del.pickup_otp}
-                    </span>
-                  )}
-                  {del.transport_mode === "volunteer_courier" && (
-                    <>
-                      <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
-                        Rider Fee: ₹
-                        {Math.round(
-                          del.rider_fee_inr && del.rider_fee_inr > 0
-                            ? del.rider_fee_inr
-                            : 25 + del.est_distance_km * 8
-                        )}{" "}
-                        ({del.rider_payer === "recipient" ? "Recipient Pays" : "Donor Pays"})
-                      </span>
-                      {del.payment_status === "paid_upi" || del.payment_status === "paid_cash" ? (
-                        <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                          {del.payment_status === "paid_upi" ? "Paid via UPI ✓" : "Paid Cash ✓"}
+                  {del.transport_mode === "volunteer_courier" && (() => {
+                    const don = donations.find((d) => d.id === del.donation_id);
+                    const foodCost =
+                      don?.is_discounted_sale && don.price_inr > 0
+                        ? Math.round(don.price_inr * del.quantity_claimed)
+                        : 0;
+                    const riderFee = Math.round(
+                      del.rider_fee_inr && del.rider_fee_inr > 0
+                        ? del.rider_fee_inr
+                        : 25 + del.est_distance_km * 8
+                    );
+                    const isDonorPayer = del.rider_payer !== "recipient";
+                    const canPayNow =
+                      del.status === "picked_up" || del.status === "completed";
+                    return (
+                      <>
+                        <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700">
+                          Food: {foodCost > 0 ? `₹${foodCost}` : "FREE"}
                         </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setPayDelivery(del)}
-                          className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600"
-                        >
-                          <IndianRupee className="h-3.5 w-3.5" />
-                          Pay Rider (UPI / QR)
-                        </button>
-                      )}
-                    </>
-                  )}
+                        <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                          Rider Fee: ₹{riderFee} (
+                          {isDonorPayer ? "Donor Pays" : "Recipient Pays"})
+                        </span>
+                        {del.payment_status === "paid_upi" ||
+                        del.payment_status === "paid_cash" ? (
+                          <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                            {del.payment_status === "paid_upi"
+                              ? `Confirmed UPI ✓${del.utr_number ? ` (${del.utr_number})` : ""}`
+                              : "Confirmed Cash ✓"}
+                          </span>
+                        ) : del.payment_status === "payer_submitted" ? (
+                          <span className="rounded-lg bg-blue-100 px-2.5 py-1 text-[11px] font-bold text-blue-800">
+                            Submitted ({del.utr_number || "Paid"}) • Waiting Rider Confirm
+                          </span>
+                        ) : !isDonorPayer ? (
+                          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                            Paid by Recipient
+                          </span>
+                        ) : !canPayNow ? (
+                          <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500">
+                            Pay ₹{riderFee} after Pickup
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPayDelivery(del)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600"
+                          >
+                            <IndianRupee className="h-3.5 w-3.5" />
+                            Pay Rider ₹{riderFee} (UPI / QR)
+                          </button>
+                        )}
+                      </>
+                    );
+                  })()}
                   {del.transport_mode === "volunteer_courier" && del.status !== "completed" && (
                     <button
                       type="button"
@@ -1332,6 +1331,7 @@ export function DonorDashboard({
       {payDelivery && (
         <UpiPayModal
           delivery={deliveries.find((d) => d.id === payDelivery.id) || payDelivery}
+          donation={donations.find((d) => d.id === payDelivery.donation_id)}
           onClose={() => setPayDelivery(null)}
           onRefresh={onRefresh}
           onToast={onToast}

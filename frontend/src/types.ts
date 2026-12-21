@@ -145,7 +145,8 @@ export interface Delivery {
   volunteer_upi_id?: string | null;
   rider_fee_inr?: number;
   rider_payer?: "donor" | "recipient" | string;
-  payment_status?: "unpaid" | "paid_upi" | "paid_cash" | "not_applicable" | string;
+  payment_status?: "unpaid" | "payer_submitted" | "paid_upi" | "paid_cash" | "not_applicable" | string;
+  utr_number?: string | null;
   paid_at?: string | null;
   pickup_otp: string;
   dropoff_otp?: string;

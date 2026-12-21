@@ -79,6 +79,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  resetPassword: (payload: {
+    email: string;
+    otp: string;
+    new_password: string;
+    role?: OrgRole;
+  }) =>
+    request<{ reset: boolean; username?: string | null; message: string }>(
+      "/auth/reset-password",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
   reviewRegistration: (orgId: string, account_status: AccountStatus, notes?: string) =>
     request<Organization>(`/organizations/${orgId}/review-registration`, {
       method: "POST",
@@ -234,10 +247,19 @@ export const api = {
       )}&volunteer_upi_id=${encodeURIComponent(volunteerUpiId)}`,
       { method: "POST" }
     ),
-  markDeliveryPaid: (deliveryId: string, payment_method: "paid_upi" | "paid_cash") =>
+  updateDeliveryVolunteerUpi: (deliveryId: string, upiId: string) =>
+    request<Delivery>(
+      `/deliveries/${deliveryId}/volunteer-upi?upi_id=${encodeURIComponent(upiId)}`,
+      { method: "POST" }
+    ),
+  markDeliveryPaid: (
+    deliveryId: string,
+    payment_method: "payer_submitted" | "paid_upi" | "paid_cash",
+    utr_number?: string
+  ) =>
     request<Delivery>(`/deliveries/${deliveryId}/mark-paid`, {
       method: "POST",
-      body: JSON.stringify({ payment_method }),
+      body: JSON.stringify({ payment_method, utr_number }),
     }),
   updateDeliveryLocation: (
     deliveryId: string,

@@ -101,6 +101,7 @@ create table if not exists deliveries (
   rider_fee_inr double precision not null default 0,
   rider_payer text not null default 'donor',
   payment_status text not null default 'unpaid',
+  utr_number text,
   paid_at timestamptz,
   rating integer,
   gratitude_note text,

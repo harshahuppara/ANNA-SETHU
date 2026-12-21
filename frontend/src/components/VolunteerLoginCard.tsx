@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { geocodeIndianAddress } from "../utils/geo";
+import { ForgotPasswordPanel } from "./ForgotPasswordPanel";
 
 export type VehicleType = "bike" | "auto" | "van";
 
@@ -35,6 +36,7 @@ export function VolunteerLoginCard({ onLogin, onToast }: VolunteerLoginCardProps
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("+91");
@@ -129,6 +131,10 @@ export function VolunteerLoginCard({ onLogin, onToast }: VolunteerLoginCardProps
       onToast("Password and Confirm Password do not match.");
       return;
     }
+    if (upiId.trim() && !/^[\w.-]+@[\w.-]+$/.test(upiId.trim())) {
+      onToast("Please enter a valid UPI ID (e.g., name@oksbi) or leave it blank.");
+      return;
+    }
     setLoading(true);
     try {
       const { lat, lng } = await geocodeIndianAddress(
@@ -216,6 +222,17 @@ export function VolunteerLoginCard({ onLogin, onToast }: VolunteerLoginCardProps
       )}
 
       {authMode === "login" ? (
+        showForgot ? (
+          <ForgotPasswordPanel
+            role="volunteer"
+            onBackToLogin={(uname) => {
+              if (uname) setLoginUsername(uname);
+              setShowForgot(false);
+              setLoginError(null);
+            }}
+            onToast={onToast}
+          />
+        ) : (
         <form onSubmit={handleLoginSubmit} className="space-y-4">
           {loginError && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
@@ -237,9 +254,18 @@ export function VolunteerLoginCard({ onLogin, onToast }: VolunteerLoginCardProps
           </div>
 
           <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <Lock className="h-4 w-4 text-emerald-600" /> Password
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <Lock className="h-4 w-4 text-emerald-600" /> Password
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowForgot(true)}
+                className="text-xs font-semibold text-emerald-700 hover:underline"
+              >
+                Forgot Password?
+              </button>
+            </div>
             <input
               type="password"
               required
@@ -259,6 +285,7 @@ export function VolunteerLoginCard({ onLogin, onToast }: VolunteerLoginCardProps
             {loggingIn ? "Verifying Account..." : "Login to Volunteer Dashboard"}
           </button>
         </form>
+        )
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">

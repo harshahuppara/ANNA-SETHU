@@ -41,6 +41,7 @@ from app.models import (
     RecipientNeed,
     RegisterOrgRequest,
     RejectDeliveryRequest,
+    ResetPasswordRequest,
     ResolveIncidentRequest,
     ReviewRegistrationRequest,
     SafetyReviewRequest,
@@ -305,6 +306,42 @@ def login_organization(payload: LoginRequest):
         raise HTTPException(status_code=403, detail="Account is not active.")
 
     return _public_org(org)
+
+
+@app.post("/auth/reset-password")
+def reset_password(payload: ResetPasswordRequest):
+    email_addr = payload.email.strip().lower()
+    record = store.otp_codes.get(f"email:{email_addr}")
+    if not record:
+        raise HTTPException(status_code=400, detail="Please request a Password Reset OTP first")
+    if datetime.now(timezone.utc) > record["expires_at"]:
+        raise HTTPException(status_code=400, detail="OTP expired. Please request a new one")
+    if record["code"] != payload.otp.strip():
+        raise HTTPException(status_code=400, detail="Invalid OTP code")
+
+    org = next(
+        (
+            o
+            for o in store.organizations.values()
+            if (o.email or "").strip().lower() == email_addr
+            and (payload.role is None or o.role == payload.role)
+        ),
+        None,
+    )
+    if not org:
+        raise HTTPException(
+            status_code=404,
+            detail="No registered account found for that email address and role.",
+        )
+
+    org.password_hash = _hash_password(payload.new_password)
+    store.sync_org(org)
+    store.otp_codes.pop(f"email:{email_addr}", None)
+    return {
+        "reset": True,
+        "username": org.username,
+        "message": "Password reset successfully! You can now log in with your new password.",
+    }
 
 
 @app.post("/organizations/{org_id}/verify", response_model=Organization)
@@ -904,14 +941,40 @@ def assign_volunteer_rider(
     return delivery
 
 
+@app.post("/deliveries/{delivery_id}/volunteer-upi", response_model=Delivery)
+def update_delivery_volunteer_upi(delivery_id: str, upi_id: str):
+    delivery = store.deliveries.get(delivery_id)
+    if not delivery:
+        raise HTTPException(status_code=404, detail="Delivery not found")
+    delivery.volunteer_upi_id = upi_id.strip() or None
+    store.sync_delivery(delivery)
+    return delivery
+
+
 @app.post("/deliveries/{delivery_id}/mark-paid", response_model=Delivery)
 def mark_delivery_paid(delivery_id: str, payload: MarkPaidRequest):
     delivery = store.deliveries.get(delivery_id)
     if not delivery:
         raise HTTPException(status_code=404, detail="Delivery not found")
-    if payload.payment_method not in ("paid_upi", "paid_cash"):
+    if delivery.status in (DeliveryStatus.pending_approval, DeliveryStatus.reserved):
+        raise HTTPException(
+            status_code=400,
+            detail="Rider payout is unlocked only after the food has been picked up.",
+        )
+    if payload.payment_method not in ("payer_submitted", "paid_upi", "paid_cash"):
         raise HTTPException(status_code=400, detail="Invalid payment method")
+
+    utr = (payload.utr_number or "").strip()
+    if payload.payment_method == "payer_submitted" and utr.upper() != "CASH" and len(utr) < 4:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter at least the last 4 digits of your UPI Transaction / UTR ID.",
+        )
+
+    if utr:
+        delivery.utr_number = utr
     delivery.payment_status = payload.payment_method
-    delivery.paid_at = datetime.now(timezone.utc)
+    if payload.payment_method in ("paid_upi", "paid_cash"):
+        delivery.paid_at = datetime.now(timezone.utc)
     store.sync_delivery(delivery)
     return delivery

@@ -145,6 +145,13 @@ class LoginRequest(BaseModel):
     role: Optional[OrgRole] = None
 
 
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=120)
+    otp: str = Field(..., min_length=4, max_length=6)
+    new_password: str = Field(..., min_length=6, max_length=120)
+    role: Optional[OrgRole] = None
+
+
 class ReviewRegistrationRequest(BaseModel):
     account_status: AccountStatus
     notes: Optional[str] = None
@@ -290,6 +297,7 @@ class Delivery(BaseModel):
     rider_fee_inr: float = 0.0
     rider_payer: str = "donor"
     payment_status: str = "unpaid"
+    utr_number: Optional[str] = None
     paid_at: Optional[datetime] = None
     pickup_otp: str
     dropoff_otp: str = "DR-0000"
@@ -323,6 +331,7 @@ class UpdateLocationRequest(BaseModel):
 
 class MarkPaidRequest(BaseModel):
     payment_method: str = "paid_upi"
+    utr_number: Optional[str] = None
 
 
 class AdminLoginRequest(BaseModel):

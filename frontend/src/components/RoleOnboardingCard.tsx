@@ -3,6 +3,7 @@ import { Building2, Camera, CheckCircle2, FileText, KeyRound, Lock, Mail, MapPin
 import { api } from "../api";
 import type { Organization, OrgRole } from "../types";
 import { geocodeIndianAddress } from "../utils/geo";
+import { ForgotPasswordPanel } from "./ForgotPasswordPanel";
 
 interface RoleOnboardingCardProps {
   role: OrgRole;
@@ -22,6 +23,7 @@ export function RoleOnboardingCard({
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
 
   const [ownerName, setOwnerName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
@@ -314,6 +316,17 @@ export function RoleOnboardingCard({
           )}
 
           {authMode === "login" ? (
+            showForgot ? (
+              <ForgotPasswordPanel
+                role={role}
+                onBackToLogin={(uname) => {
+                  if (uname) setLoginUsername(uname);
+                  setShowForgot(false);
+                  setLoginError(null);
+                }}
+                onToast={onToast}
+              />
+            ) : (
             <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
               {loginError && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
@@ -335,9 +348,18 @@ export function RoleOnboardingCard({
               </div>
 
               <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                  <Lock className="h-4 w-4 text-emerald-600" /> Password
-                </label>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                    <Lock className="h-4 w-4 text-emerald-600" /> Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowForgot(true)}
+                    className="text-xs font-semibold text-emerald-700 hover:underline"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
                 <input
                   type="password"
                   required
@@ -357,6 +379,7 @@ export function RoleOnboardingCard({
                 {loggingIn ? "Verifying Account..." : "Login to Workspace"}
               </button>
             </form>
+            )
           ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             {/* Live Welcome Back Suggestion Card when matching credentials are detected */}
