@@ -122,6 +122,154 @@ def verify_demo_otp(payload: VerifyOtpRequest):
     return {"verified": True, "phone": payload.phone}
 
 
+ANNA_SETHU_LOGO_URL = "https://raw.githubusercontent.com/harshahuppara/ANNA-SETHU/main/frontend/public/images/anna-sethu-logo.jpg"
+
+
+async def _send_brand_email(
+    to_email: str,
+    subject: str,
+    heading: str,
+    body_html: str,
+    text_body: str,
+) -> bool:
+    """Send a branded ANNA SETHU notification email via Brevo API (or SMTP fallback)."""
+    import httpx
+
+    target = (to_email or "").strip().lower()
+    if not target or not BREVO_SENDER_EMAIL:
+        return False
+
+    html_content = f"""
+    <div style="font-family:Arial,sans-serif;background:#f8fafc;padding:24px;">
+      <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;box-shadow:0 4px 12px rgba(15,23,42,0.06);">
+        <div style="background:#059669;padding:20px;text-align:center;color:#ffffff;">
+          <img src="{ANNA_SETHU_LOGO_URL}" alt="ANNA SETHU" width="72" height="72" style="border-radius:50%;border:3px solid #ffffff;display:block;margin:0 auto 10px auto;" />
+          <h2 style="margin:0;font-size:20px;letter-spacing:0.6px;">ANNA SETHU</h2>
+          <p style="margin:4px 0 0 0;font-size:12px;color:#d1fae5;">Connecting Food, Nourishing Lives</p>
+        </div>
+        <div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">
+          <h3 style="margin:0 0 12px 0;font-size:16px;color:#047857;">{heading}</h3>
+          {body_html}
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0 14px 0;" />
+          <p style="margin:0;font-size:12px;color:#475569;">
+            Warm regards,<br />
+            <strong>Team ANNA SETHU</strong>
+          </p>
+        </div>
+      </div>
+    </div>
+    """
+
+    if BREVO_API_KEY:
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    "https://api.brevo.com/v3/smtp/email",
+                    headers={"api-key": BREVO_API_KEY, "Content-Type": "application/json"},
+                    json={
+                        "sender": {"name": "Team ANNA SETHU", "email": BREVO_SENDER_EMAIL},
+                        "to": [{"email": target}],
+                        "subject": subject,
+                        "htmlContent": html_content,
+                        "textContent": f"{text_body}\n\nWarm regards,\nTeam ANNA SETHU",
+                    },
+                )
+                return resp.status_code in (200, 201, 202)
+        except Exception:
+            return False
+
+    if BREVO_SMTP_KEY:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = f"Team ANNA SETHU <{BREVO_SENDER_EMAIL}>"
+        msg["To"] = target
+        msg.set_content(f"{text_body}\n\nWarm regards,\nTeam ANNA SETHU")
+        for port in (2525, 587):
+            try:
+                with smtplib.SMTP("smtp-relay.brevo.com", port, timeout=8) as server:
+                    server.starttls()
+                    server.login(BREVO_SMTP_LOGIN or BREVO_SENDER_EMAIL, BREVO_SMTP_KEY)
+                    server.send_message(msg)
+                    return True
+            except Exception:
+                continue
+    return False
+
+
+async def _send_payment_emails(delivery: Delivery, payer_label: str, method_label: str) -> None:
+    """Email both the volunteer (amount received) and the payer (amount deducted)."""
+    amount_str = f"₹{delivery.rider_fee_inr:.2f}"
+    vol_name = (delivery.volunteer_name or "Assigned Volunteer").strip()
+
+    # 1. Find volunteer email from registered volunteer organizations
+    vol_email = None
+    for org in store.organizations.values():
+        if org.role == OrgRole.volunteer and org.email:
+            if org.name.strip().lower() == vol_name.lower() or vol_name.lower() in org.name.strip().lower():
+                vol_email = org.email
+                break
+
+    if vol_email:
+        await _send_brand_email(
+            to_email=vol_email,
+            subject=f"Payment Received: {amount_str} from {payer_label} | ANNA SETHU",
+            heading="Volunteer Payout Credited",
+            body_html=(
+                f"<p>Dear <strong>{vol_name}</strong>,</p>"
+                f"<p>You have received a payout of <strong>{amount_str}</strong> from "
+                f"<strong>{payer_label}</strong> via <strong>{method_label}</strong>.</p>"
+                f"<p style='background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:12px;font-size:13px;'>"
+                f"<strong>Food Item:</strong> {delivery.food_name}<br/>"
+                f"<strong>Delivery ID:</strong> {delivery.id}<br/>"
+                f"<strong>Verified Distance:</strong> {delivery.est_distance_km} km"
+                + (f"<br/><strong>Ref / UTR:</strong> {delivery.utr_number}" if delivery.utr_number else "")
+                + "</p>"
+                "<p>Thank you for helping deliver surplus food safely with ANNA SETHU.</p>"
+            ),
+            text_body=(
+                f"Dear {vol_name},\n\n"
+                f"You have received {amount_str} from {payer_label} via {method_label} "
+                f"for delivering '{delivery.food_name}' (Delivery ID: {delivery.id})."
+            ),
+        )
+
+    # 2. Find sender/payer email and notify them of the amount deducted
+    payer_email = None
+    if delivery.rider_payer == "recipient":
+        rec_org = store.organizations.get(delivery.recipient_id)
+        if rec_org and rec_org.email:
+            payer_email = rec_org.email
+    elif delivery.rider_payer == "donor":
+        donor_org = store.organizations.get(delivery.donor_id)
+        if donor_org and donor_org.email:
+            payer_email = donor_org.email
+    else:
+        payer_email = BREVO_SENDER_EMAIL
+
+    if payer_email:
+        await _send_brand_email(
+            to_email=payer_email,
+            subject=f"Payment Deducted: {amount_str} Sent to {vol_name} | ANNA SETHU",
+            heading="Payment Deduction Confirmation",
+            body_html=(
+                f"<p>Dear <strong>{payer_label}</strong>,</p>"
+                f"<p>An amount of <strong>{amount_str}</strong> has been deducted/paid via "
+                f"<strong>{method_label}</strong> to Volunteer <strong>{vol_name}</strong>.</p>"
+                f"<p style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px;font-size:13px;'>"
+                f"<strong>Food Item:</strong> {delivery.food_name}<br/>"
+                f"<strong>Delivery ID:</strong> {delivery.id}<br/>"
+                f"<strong>Verified Distance:</strong> {delivery.est_distance_km} km"
+                + (f"<br/><strong>Ref / UTR:</strong> {delivery.utr_number}" if delivery.utr_number else "")
+                + "</p>"
+            ),
+            text_body=(
+                f"Dear {payer_label},\n\n"
+                f"An amount of {amount_str} has been deducted/paid via {method_label} to "
+                f"Volunteer {vol_name} for '{delivery.food_name}' (Delivery ID: {delivery.id})."
+            ),
+        )
+
+
 # --- Email OTP Verification (Brevo HTTPS API + SMTP Fallback) ---
 @app.post("/auth/send-email-otp")
 async def send_email_otp(payload: SendEmailOtpRequest):
@@ -151,7 +299,8 @@ async def send_email_otp(payload: SendEmailOtpRequest):
           <div style="display:inline-block;background:#ecfdf5;border:2px dashed #10b981;border-radius:12px;padding:12px 28px;margin:8px 0 16px 0;">
             <span style="font-family:monospace;font-size:28px;font-weight:bold;letter-spacing:6px;color:#047857;">{code}</span>
           </div>
-          <p style="margin:0;font-size:12px;color:#64748b;">This code expires in 10 minutes. If you didn't request this, you can safely ignore this email.</p>
+          <p style="margin:0 0 12px 0;font-size:12px;color:#64748b;">This code expires in 10 minutes. If you didn't request this, you can safely ignore this email.</p>
+          <p style="margin:0;font-size:12px;color:#475569;">Warm regards,<br/><strong>Team ANNA SETHU</strong></p>
         </div>
       </div>
     </div>
@@ -613,7 +762,7 @@ def get_donation_matches(donation_id: str):
 
 
 @app.post("/donations/{donation_id}/claim", response_model=Delivery)
-def claim_donation(donation_id: str, payload: ClaimDonationRequest):
+async def claim_donation(donation_id: str, payload: ClaimDonationRequest):
     _expire_past_deadlines()
     donation = store.donations.get(donation_id)
     if not donation:
@@ -695,6 +844,31 @@ def claim_donation(donation_id: str, payload: ClaimDonationRequest):
     )
     store.deliveries[del_id] = delivery
     store.sync_delivery(delivery)
+
+    # Notify donor via branded email to confirm the incoming food request
+    donor_org = store.organizations.get(donation.donor_id)
+    if donor_org and donor_org.email:
+        await _send_brand_email(
+            to_email=donor_org.email,
+            subject=f"Action Required: {recipient.name} Requested '{donation.food_name}' | ANNA SETHU",
+            heading="New Food Claim Request — Please Confirm",
+            body_html=(
+                f"<p>Dear <strong>{donation.donor_name}</strong>,</p>"
+                f"<p><strong>{recipient.name}</strong> ({recipient.city}) needs your surplus food and has "
+                f"submitted a request for <strong>{payload.quantity_claimed} {donation.quantity_unit}</strong> "
+                f"of <strong>{donation.food_name}</strong> (serving approx. {payload.beneficiaries_count} people).</p>"
+                "<p style='background:#fefce8;border:1px solid #fde047;border-radius:10px;padding:12px;font-size:13px;color:#854d0e;'>"
+                "<strong>Please confirm:</strong> Open your <strong>ANNA SETHU Donor Dashboard</strong> to "
+                "<strong>Accept</strong> or <strong>Reject</strong> this request so pickup can proceed."
+                "</p>"
+            ),
+            text_body=(
+                f"Dear {donation.donor_name},\n\n"
+                f"{recipient.name} ({recipient.city}) requested {payload.quantity_claimed} {donation.quantity_unit} "
+                f"of '{donation.food_name}'. Please log in to your ANNA SETHU Donor Dashboard to confirm (Accept or Reject)."
+            ),
+        )
+
     return delivery
 
 
@@ -926,32 +1100,27 @@ async def update_incident_status(incident_id: str, payload: UpdateIncidentStatus
                 inc.resolved_at = datetime.now(timezone.utc)
             store.sync_incident(inc)
 
-            # Notify accepting NGO by email if available (non-blocking)
-            if inc.recipient_id and BREVO_API_KEY and BREVO_SENDER_EMAIL:
+            # Notify accepting NGO by branded email if available (non-blocking)
+            if inc.recipient_id:
                 rec_org = store.organizations.get(inc.recipient_id)
                 if rec_org and rec_org.email:
-                    try:
-                        async with httpx.AsyncClient(timeout=6.0) as client:
-                            await client.post(
-                                "https://api.brevo.com/v3/smtp/email",
-                                headers={
-                                    "api-key": BREVO_API_KEY,
-                                    "Content-Type": "application/json",
-                                },
-                                json={
-                                    "sender": {"name": "Anna Sethu Safety", "email": BREVO_SENDER_EMAIL},
-                                    "to": [{"email": rec_org.email}],
-                                    "subject": f"Food Issue Report Update: {inc.complaint_status}",
-                                    "htmlContent": (
-                                        f"<p>Hello {rec_org.name},</p>"
-                                        f"<p>Your food issue report (<strong>{inc.issue_category}</strong>) "
-                                        f"is now <strong>{inc.complaint_status}</strong>.</p>"
-                                        f"<p>Admin Note: {inc.resolution_notes or 'Reviewed by Anna Sethu Admin.'}</p>"
-                                    ),
-                                },
-                            )
-                    except Exception:
-                        pass
+                    await _send_brand_email(
+                        to_email=rec_org.email,
+                        subject=f"Food Issue Report Update: {inc.complaint_status} | ANNA SETHU",
+                        heading="Food Issue Report Status Updated",
+                        body_html=(
+                            f"<p>Dear <strong>{rec_org.name}</strong>,</p>"
+                            f"<p>Your food issue report (<strong>{inc.issue_category}</strong>) has been updated to "
+                            f"<strong>{inc.complaint_status}</strong>.</p>"
+                            f"<p style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px;font-size:13px;'>"
+                            f"<strong>Admin Resolution Note:</strong> {inc.resolution_notes or 'Reviewed by ANNA SETHU Admin.'}</p>"
+                        ),
+                        text_body=(
+                            f"Dear {rec_org.name},\n\n"
+                            f"Your food issue report ({inc.issue_category}) is now {inc.complaint_status}.\n"
+                            f"Admin Note: {inc.resolution_notes or 'Reviewed by ANNA SETHU Admin.'}"
+                        ),
+                    )
             return inc
     raise HTTPException(status_code=404, detail="Incident not found")
 
@@ -1101,7 +1270,7 @@ def update_payment_config(payload: PaymentConfig):
 
 
 @app.post("/deliveries/{delivery_id}/payment-status", response_model=Delivery)
-def admin_update_payment_status(delivery_id: str, payload: UpdatePaymentStatusRequest):
+async def admin_update_payment_status(delivery_id: str, payload: UpdatePaymentStatusRequest):
     allowed = ("Pending", "Eligible", "Processing", "Paid", "Failed")
     if payload.payment_status not in allowed:
         raise HTTPException(status_code=400, detail=f"payment_status must be one of {allowed}")
@@ -1125,11 +1294,19 @@ def admin_update_payment_status(delivery_id: str, payload: UpdatePaymentStatusRe
         if payload.payment_status == "Paid":
             delivery.paid_at = datetime.now(timezone.utc)
         store.sync_delivery(delivery)
-        return delivery
+
+    if payload.payment_status == "Paid":
+        payer_label = (
+            delivery.recipient_name
+            if delivery.rider_payer == "recipient"
+            else (delivery.donor_name if delivery.rider_payer == "donor" else "ANNA SETHU Admin")
+        )
+        await _send_payment_emails(delivery, payer_label, "Admin Verified Transfer")
+    return delivery
 
 
 @app.post("/deliveries/{delivery_id}/mark-paid", response_model=Delivery)
-def mark_delivery_paid(delivery_id: str, payload: MarkPaidRequest):
+async def mark_delivery_paid(delivery_id: str, payload: MarkPaidRequest):
     with store.lock:
         delivery = store.deliveries.get(delivery_id)
         if not delivery:
@@ -1160,4 +1337,9 @@ def mark_delivery_paid(delivery_id: str, payload: MarkPaidRequest):
         if payload.payment_method in ("paid_upi", "paid_cash"):
             delivery.paid_at = datetime.now(timezone.utc)
         store.sync_delivery(delivery)
-        return delivery
+
+    if payload.payment_method in ("paid_upi", "paid_cash"):
+        payer_label = delivery.recipient_name if delivery.rider_payer == "recipient" else delivery.donor_name
+        method_label = "UPI Transfer" if payload.payment_method == "paid_upi" else "Cash on Handover"
+        await _send_payment_emails(delivery, payer_label, method_label)
+    return delivery

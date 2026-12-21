@@ -16,6 +16,7 @@ import { LandingPage } from "./components/LandingPage";
 import { OtpRegisterModal } from "./components/OtpRegisterModal";
 import { RoleOnboardingCard } from "./components/RoleOnboardingCard";
 import { AdminLoginCard } from "./components/AdminLoginCard";
+import { LegalPolicyModal, type PolicyTab } from "./components/LegalPolicyModal";
 import { VolunteerLoginCard, type VolunteerProfile } from "./components/VolunteerLoginCard";
 import type {
   ActiveView,
@@ -66,6 +67,8 @@ export function App() {
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
 
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const [policyTab, setPolicyTab] = useState<PolicyTab>("terms");
   const [toast, setToast] = useState<string | null>(null);
   const [serverWaking, setServerWaking] = useState(true);
 
@@ -178,25 +181,25 @@ export function App() {
 
       {/* Main Header + LARGE Top Role Board */}
       <header className="md:sticky md:top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-        <div className="mx-auto max-w-7xl px-3 sm:px-4 py-2.5 sm:py-3 space-y-2.5 sm:space-y-3">
-          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 space-y-2.5 sm:space-y-3">
+          <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
             <button
               onClick={() => setView("landing")}
-              className="flex items-center gap-2.5 text-left"
+              className="flex items-center gap-3 sm:gap-3.5 text-left group"
             >
               <img
                 src="/images/anna-sethu-logo.jpg"
                 alt="Anna Sethu Logo"
-                className="h-9 w-9 sm:h-11 sm:w-11 rounded-full object-cover border-2 border-emerald-500 shadow-sm"
+                className="h-12 w-12 sm:h-14 sm:w-14 lg:h-16 lg:w-16 rounded-full object-cover border-2 border-emerald-500 shadow-md transition-transform group-hover:scale-105"
               />
               <div>
-                <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
-                  Anna Sethu
+                <span className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900">
+                  ANNA SETHU
                 </span>
               </div>
             </button>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => setView("landing")}
                 className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold transition ${
@@ -341,7 +344,7 @@ export function App() {
       </header>
 
       {/* Main Container */}
-      <main className="mx-auto max-w-7xl px-4 py-6">
+      <main className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
         {serverWaking && (
           <div className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-white/95 px-4 py-3 text-xs font-semibold text-emerald-800 shadow-md backdrop-blur">
             <img
@@ -394,6 +397,10 @@ export function App() {
                 setDonorOnboarded(true);
                 refreshAll();
               }}
+              onOpenPolicy={(tab) => {
+                setPolicyTab(tab);
+                setPolicyModalOpen(true);
+              }}
               onToast={showToast}
             />
           ) : (
@@ -423,6 +430,10 @@ export function App() {
                 setRecipientReturning(isReturning);
                 setRecipientOnboarded(true);
                 refreshAll();
+              }}
+              onOpenPolicy={(tab) => {
+                setPolicyTab(tab);
+                setPolicyModalOpen(true);
               }}
               onToast={showToast}
             />
@@ -471,6 +482,10 @@ export function App() {
                 setActiveVolunteer(profile);
                 refreshAll();
               }}
+              onOpenPolicy={(tab) => {
+                setPolicyTab(tab);
+                setPolicyModalOpen(true);
+              }}
               onToast={showToast}
             />
           ) : (
@@ -504,6 +519,44 @@ export function App() {
           }
         }}
         onToast={showToast}
+      />
+
+      {/* Footer */}
+      <footer className="mt-10 border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+          <p className="font-medium text-slate-600">
+            © {new Date().getFullYear()} <span className="font-bold text-slate-900">ANNA SETHU</span> — Surplus Food Redistribution Network
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setPolicyTab("terms");
+                setPolicyModalOpen(true);
+              }}
+              className="font-semibold text-emerald-700 hover:underline"
+            >
+              Terms &amp; Conditions
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPolicyTab("privacy");
+                setPolicyModalOpen(true);
+              }}
+              className="font-semibold text-emerald-700 hover:underline"
+            >
+              Privacy &amp; Food Safety Policy
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      <LegalPolicyModal
+        open={policyModalOpen}
+        activeTab={policyTab}
+        onChangeTab={setPolicyTab}
+        onClose={() => setPolicyModalOpen(false)}
       />
 
       {/* Toast Notification */}

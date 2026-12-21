@@ -41,13 +41,13 @@ export function LandingPage({
       {/* Clean Solid White Split Hero */}
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="grid items-center lg:grid-cols-12">
-          <div className="space-y-5 bg-white p-7 md:p-10 lg:col-span-5">
+          <div className="space-y-5 bg-white p-5 sm:p-8 lg:p-10 lg:col-span-5">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-bold text-emerald-700">
               <MapPin className="h-3.5 w-3.5" />
               {t.heroBadge}
             </div>
 
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl leading-[1.15]">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 leading-[1.15]">
               {t.heroTitle1}{" "}
               <span className="text-emerald-600">{t.heroTitle2}</span>
             </h1>
@@ -56,10 +56,10 @@ export function LandingPage({
               {t.heroDesc}
             </p>
 
-            <div className="flex flex-wrap gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5 sm:gap-3 pt-1">
               <button
                 onClick={() => onNavigate("donor")}
-                className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition"
               >
                 <Utensils className="h-4 w-4" />
                 {t.donateFood}
@@ -68,7 +68,7 @@ export function LandingPage({
 
               <button
                 onClick={() => onNavigate("recipient")}
-                className="inline-flex items-center gap-2 rounded-full border-2 border-emerald-600 bg-white px-5 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50 transition"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border-2 border-emerald-600 bg-white px-5 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50 transition"
               >
                 <HeartHandshake className="h-4 w-4" />
                 {t.findFood}
@@ -76,7 +76,7 @@ export function LandingPage({
 
               <button
                 onClick={() => onNavigate("impact")}
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
               >
                 <Leaf className="h-4 w-4 text-emerald-600" />
                 {t.exploreImpact}
@@ -108,7 +108,7 @@ export function LandingPage({
       </section>
 
       {/* Live Uploaded Surplus Meals Showcase (Solid White Card) */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">

@@ -4,12 +4,12 @@ import { api } from "../api";
 import type { Organization, OrgRole } from "../types";
 import { geocodeIndianAddress } from "../utils/geo";
 import { ForgotPasswordPanel } from "./ForgotPasswordPanel";
-import { LocationPickerMap } from "./LocationPickerMap";
 
 interface RoleOnboardingCardProps {
   role: OrgRole;
   existingOrgs: Organization[];
   onComplete: (org: Organization, isReturning?: boolean) => void;
+  onOpenPolicy?: (tab: "terms" | "privacy") => void;
   onToast: (msg: string) => void;
 }
 
@@ -17,6 +17,7 @@ export function RoleOnboardingCard({
   role,
   existingOrgs,
   onComplete,
+  onOpenPolicy,
   onToast,
 }: RoleOnboardingCardProps) {
   const [authMode, setAuthMode] = useState<"register" | "login">("register");
@@ -38,14 +39,13 @@ export function RoleOnboardingCard({
   const [otpLoading, setOtpLoading] = useState(false);
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
-  const [pinnedLat, setPinnedLat] = useState<number | null>(null);
-  const [pinnedLng, setPinnedLng] = useState<number | null>(null);
   const [licenseId, setLicenseId] = useState("");
   const [darpanId, setDarpanId] = useState("");
   const [regCertificateUrl, setRegCertificateUrl] = useState("");
   const [regCertificateName, setRegCertificateName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState("");
@@ -210,11 +210,12 @@ export function RoleOnboardingCard({
       onToast("Password and Confirm Password do not match.");
       return;
     }
+    if (!acceptedTerms) {
+      onToast("Please accept the Terms & Conditions and Privacy & Food Safety Policy.");
+      return;
+    }
     setSaving(true);
-    const { lat, lng } =
-      pinnedLat !== null && pinnedLng !== null
-        ? { lat: pinnedLat, lng: pinnedLng }
-        : await geocodeIndianAddress(city, address);
+    const { lat, lng } = await geocodeIndianAddress(city, address);
 
     const displayName = ownerName.trim()
       ? `${workspaceName.trim()} (${ownerName.trim()})`
@@ -583,18 +584,6 @@ export function RoleOnboardingCard({
               </div>
             </div>
 
-            <LocationPickerMap
-              city={city}
-              address={address}
-              lat={pinnedLat}
-              lng={pinnedLng}
-              onChange={(la, ln) => {
-                setPinnedLat(la);
-                setPinnedLng(ln);
-              }}
-              onToast={onToast}
-            />
-
             <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
@@ -764,9 +753,37 @@ export function RoleOnboardingCard({
               </div>
             </div>
 
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span>
+                I agree to the ANNA SETHU{" "}
+                <button
+                  type="button"
+                  onClick={() => onOpenPolicy?.("terms")}
+                  className="font-bold text-emerald-700 underline hover:text-emerald-800"
+                >
+                  Terms &amp; Conditions
+                </button>{" "}
+                and{" "}
+                <button
+                  type="button"
+                  onClick={() => onOpenPolicy?.("privacy")}
+                  className="font-bold text-emerald-700 underline hover:text-emerald-800"
+                >
+                  Privacy &amp; Food Safety Policy
+                </button>
+                .
+              </span>
+            </label>
+
             <button
               type="submit"
-              disabled={saving || !emailVerified}
+              disabled={saving || !emailVerified || !acceptedTerms}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
