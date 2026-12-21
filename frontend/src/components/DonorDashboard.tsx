@@ -1041,10 +1041,10 @@ export function DonorDashboard({
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-blue-300 bg-blue-50 px-4 py-3">
                   <div>
                     <p className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">
-                      Volunteer Pickup OTP
+                      Rider Pickup OTP
                     </p>
                     <p className="text-xs text-blue-600">
-                      Share this code with the Volunteer at pickup
+                      Share this code with the Rider at pickup
                     </p>
                   </div>
                   <span className="rounded-xl bg-white px-4 py-2 font-mono text-2xl sm:text-3xl font-extrabold tracking-widest text-blue-900 shadow-sm border border-blue-200">
@@ -1139,7 +1139,7 @@ export function DonorDashboard({
                       </p>
                     </div>
                     <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">
-                      {n.pickup_capable ? "Can Self-Pickup" : "Needs Volunteer"}
+                      {n.pickup_capable ? "Can Self-Pickup" : "Needs Rider"}
                     </span>
                   </div>
                 ))}

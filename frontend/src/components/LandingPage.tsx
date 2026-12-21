@@ -39,7 +39,7 @@ export function LandingPage({
   return (
     <div className="space-y-8">
       {/* Clean Solid White Split Hero */}
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-3xl border border-[#D6CFC7] bg-white shadow-sm">
         <div className="grid items-center lg:grid-cols-12">
           <div className="space-y-5 bg-white p-5 sm:p-8 lg:p-10 lg:col-span-5">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-bold text-emerald-700">
@@ -49,17 +49,17 @@ export function LandingPage({
 
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 leading-[1.15]">
               {t.heroTitle1}{" "}
-              <span className="text-emerald-600">{t.heroTitle2}</span>
+              <span className="text-[#065F46]">{t.heroTitle2}</span>
             </h1>
 
-            <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+            <p className="text-sm leading-relaxed text-slate-700 sm:text-base">
               {t.heroDesc}
             </p>
 
             <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5 sm:gap-3 pt-1">
               <button
                 onClick={() => onNavigate("donor")}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#065F46] px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#064E3B] transition"
               >
                 <Utensils className="h-4 w-4" />
                 {t.donateFood}
@@ -68,7 +68,7 @@ export function LandingPage({
 
               <button
                 onClick={() => onNavigate("recipient")}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border-2 border-emerald-600 bg-white px-5 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50 transition"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border-2 border-[#065F46] bg-white px-5 py-2.5 text-sm font-bold text-[#065F46] hover:bg-emerald-50 transition"
               >
                 <HeartHandshake className="h-4 w-4" />
                 {t.findFood}
@@ -84,8 +84,8 @@ export function LandingPage({
             </div>
           </div>
 
-          <div className="flex flex-col bg-amber-50/40 p-4 lg:col-span-7 lg:p-6">
-            <div className="overflow-hidden rounded-2xl border border-amber-100 shadow-sm">
+          <div className="flex flex-col bg-[#EFECE6] p-4 lg:col-span-7 lg:p-6">
+            <div className="overflow-hidden rounded-2xl border border-[#D6CFC7] shadow-sm">
               <img
                 src="/images/anna-sethu-hero.jpg"
                 alt="Anna Sethu — Connecting surplus food donors with orphanages and shelters"
@@ -108,7 +108,7 @@ export function LandingPage({
       </section>
 
       {/* Live Uploaded Surplus Meals Showcase (Solid White Card) */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+      <section className="rounded-3xl border border-[#D6CFC7] bg-white p-4 sm:p-6 shadow-sm">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">
@@ -133,7 +133,7 @@ export function LandingPage({
               <div
                 key={don.id}
                 onClick={() => setSelectedFood(don)}
-                className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/50 transition hover:border-emerald-400 hover:shadow-md"
+                className="group cursor-pointer overflow-hidden rounded-2xl border border-[#D6CFC7] bg-[#FAF8F5] transition hover:border-emerald-400 hover:shadow-md"
               >
                 <div className="relative h-36 overflow-hidden">
                   <img
@@ -143,20 +143,20 @@ export function LandingPage({
                   />
                   <div className="absolute left-2.5 top-2.5 flex gap-1.5">
                     {pricing.autoFreeTriggered ? (
-                      <span className="animate-pulse rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
+                      <span className="animate-pulse rounded-full bg-[#C2410C] px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
                         AUTO-FREE
                       </span>
                     ) : !pricing.isFree ? (
-                      <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
+                      <span className="rounded-full bg-[#C2410C] px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
                         ₹{pricing.effectivePrice}/portion
                       </span>
                     ) : (
-                      <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
+                      <span className="rounded-full bg-[#065F46] px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
                         FREE
                       </span>
                     )}
                     {pricing.isUrgent && (
-                      <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white shadow">
+                      <span className="rounded-full bg-[#C2410C] px-2 py-0.5 text-[11px] font-bold text-white shadow">
                         Urgent
                       </span>
                     )}

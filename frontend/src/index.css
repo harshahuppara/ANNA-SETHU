@@ -2,8 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --anna-bg: #F8F6F1;
+  --anna-forest: #065F46;
+  --anna-terracotta: #C2410C;
+  --anna-taupe: #B1A79C;
+  --anna-taupe-surface: #EFECE6;
+  --anna-taupe-border: #D6CFC7;
+}
+
 html,
 body {
+  background-color: #F8F6F1;
+  color: #0F172A;
   overflow-x: hidden;
   scroll-behavior: smooth;
   -webkit-tap-highlight-color: transparent;

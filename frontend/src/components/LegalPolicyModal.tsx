@@ -21,7 +21,7 @@ export function LegalPolicyModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 backdrop-blur-sm">
       <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 bg-emerald-700 px-5 py-4 text-white">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-[#065F46] px-5 py-4 text-white">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="h-5 w-5 text-emerald-200" />
             <div>
@@ -79,7 +79,7 @@ export function LegalPolicyModal({
                 <h3 className="font-bold text-slate-900">1. Platform Role &amp; Eligibility</h3>
                 <p>
                   ANNA SETHU is a surplus food coordination platform connecting verified Food Donors,
-                  Accepting NGOs/Recipients, and Volunteer Couriers. All new accounts require Email OTP
+                  Accepting NGOs/Recipients, and Delivery Riders. All new accounts require Email OTP
                   verification and Administrator approval prior to platform access.
                 </p>
               </section>
@@ -100,10 +100,10 @@ export function LegalPolicyModal({
                 </p>
               </section>
               <section className="space-y-1">
-                <h3 className="font-bold text-slate-900">4. Volunteer Couriers &amp; Payments</h3>
+                <h3 className="font-bold text-slate-900">4. Delivery Riders &amp; Payments</h3>
                 <p>
-                  Volunteers act strictly as pickup and transport intermediaries and may not submit food
-                  quality complaints. Distance-based volunteer payouts become eligible upon verified NGO
+                  Riders act strictly as pickup and transport intermediaries and may not submit food
+                  quality complaints. Distance-based rider payouts become eligible upon verified NGO
                   handover confirmation and remain protected even if a food quality issue is reported
                   afterward. Duplicate payout transactions are strictly prohibited.
                 </p>
@@ -122,7 +122,7 @@ export function LegalPolicyModal({
               <section className="space-y-1">
                 <h3 className="font-bold text-slate-900">2. Live GPS &amp; Location Usage</h3>
                 <p>
-                  Volunteer live GPS coordinates are shared only during active deliveries to help Donors
+                  Rider live GPS coordinates are shared only during active deliveries to help Donors
                   and Accepting NGOs track pickup and handover progress. Registration addresses are used
                   to compute verified road distances and route estimates.
                 </p>
@@ -155,7 +155,7 @@ export function LegalPolicyModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition"
+            className="rounded-xl bg-[#065F46] px-4 py-2 text-xs font-bold text-white hover:bg-[#064E3B] transition"
           >
             Close
           </button>

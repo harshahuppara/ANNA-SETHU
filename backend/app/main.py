@@ -213,7 +213,7 @@ async def _send_payment_emails(delivery: Delivery, payer_label: str, method_labe
         await _send_brand_email(
             to_email=vol_email,
             subject=f"Payment Received: {amount_str} from {payer_label} | ANNA SETHU",
-            heading="Volunteer Payout Credited",
+            heading="Rider Payout Credited",
             body_html=(
                 f"<p>Dear <strong>{vol_name}</strong>,</p>"
                 f"<p>You have received a payout of <strong>{amount_str}</strong> from "
@@ -254,7 +254,7 @@ async def _send_payment_emails(delivery: Delivery, payer_label: str, method_labe
             body_html=(
                 f"<p>Dear <strong>{payer_label}</strong>,</p>"
                 f"<p>An amount of <strong>{amount_str}</strong> has been deducted/paid via "
-                f"<strong>{method_label}</strong> to Volunteer <strong>{vol_name}</strong>.</p>"
+                f"<strong>{method_label}</strong> to Rider <strong>{vol_name}</strong>.</p>"
                 f"<p style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px;font-size:13px;'>"
                 f"<strong>Food Item:</strong> {delivery.food_name}<br/>"
                 f"<strong>Delivery ID:</strong> {delivery.id}<br/>"
@@ -265,7 +265,7 @@ async def _send_payment_emails(delivery: Delivery, payer_label: str, method_labe
             text_body=(
                 f"Dear {payer_label},\n\n"
                 f"An amount of {amount_str} has been deducted/paid via {method_label} to "
-                f"Volunteer {vol_name} for '{delivery.food_name}' (Delivery ID: {delivery.id})."
+                f"Rider {vol_name} for '{delivery.food_name}' (Delivery ID: {delivery.id})."
             ),
         )
 

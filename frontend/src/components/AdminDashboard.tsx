@@ -220,7 +220,7 @@ export function AdminDashboard({
             },
             {
               id: "payments" as const,
-              label: `Volunteer Payments (${
+              label: `Rider Payments (${
                 deliveries.filter((d) => d.transport_mode === "volunteer_courier").length
               })`,
               icon: IndianRupee,
@@ -601,10 +601,10 @@ export function AdminDashboard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
-                    Configure Distance-Based Volunteer Payment Rate
+                    Configure Distance-Based Rider Payment Rate
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Applies to all verified volunteer collections &amp; handovers.
+                    Applies to all verified rider collections &amp; handovers.
                   </p>
                 </div>
                 <button
@@ -686,12 +686,12 @@ export function AdminDashboard({
 
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
               <h3 className="text-base font-bold text-slate-900">
-                Volunteer Assignments &amp; Payout Ledger
+                Rider Assignments &amp; Payout Ledger
               </h3>
               {deliveries.filter((d) => d.transport_mode === "volunteer_courier").length ===
               0 ? (
                 <p className="text-xs text-slate-500">
-                  No volunteer delivery assignments yet.
+                  No rider delivery assignments yet.
                 </p>
               ) : (
                 deliveries

@@ -170,11 +170,11 @@ export function VolunteerLoginCard({ onLogin, onOpenPolicy, onToast }: Volunteer
         pickup_capable: true,
       });
       setPendingNotice(
-        `Volunteer registration submitted for "${created.name}"! Account status: PENDING ADMIN APPROVAL. You can log in once Admin approves.`
+        `Rider registration submitted for "${created.name}"! Account status: PENDING ADMIN APPROVAL. You can log in once Admin approves.`
       );
       setLoginUsername(username.trim().toLowerCase());
       setAuthMode("login");
-      onToast("Volunteer registration submitted! Pending Admin approval.");
+      onToast("Rider registration submitted! Pending Admin approval.");
     } catch (err: unknown) {
       onToast(err instanceof Error ? err.message : "Failed to register volunteer");
     } finally {
@@ -191,7 +191,7 @@ export function VolunteerLoginCard({ onLogin, onOpenPolicy, onToast }: Volunteer
           </span>
           <div>
             <h2 className="text-2xl font-extrabold text-slate-900">
-              Volunteer Rider Registration &amp; Login
+              Rider Registration &amp; Login
             </h2>
             <p className="text-xs text-slate-500">
               {authMode === "login"
@@ -294,7 +294,7 @@ export function VolunteerLoginCard({ onLogin, onOpenPolicy, onToast }: Volunteer
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" />
-            {loggingIn ? "Verifying Account..." : "Login to Volunteer Dashboard"}
+            {loggingIn ? "Verifying Account..." : "Login to Rider Dashboard"}
           </button>
         </form>
         )
@@ -542,7 +542,7 @@ export function VolunteerLoginCard({ onLogin, onOpenPolicy, onToast }: Volunteer
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShieldCheck className="h-4 w-4" />
-            {loading ? "Submitting Registration..." : "Submit Volunteer Registration for Admin Approval"}
+            {loading ? "Submitting Registration..." : "Submit Rider Registration for Admin Approval"}
           </button>
         </form>
       )}

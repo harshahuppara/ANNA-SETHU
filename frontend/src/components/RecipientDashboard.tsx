@@ -738,10 +738,10 @@ export function RecipientDashboard({
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3">
                     <div>
                       <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
-                        Volunteer Drop-off OTP
+                        Rider Drop-off OTP
                       </p>
                       <p className="text-xs text-amber-700">
-                        Share this code with the Volunteer when food arrives
+                        Share this code with the Rider when food arrives
                       </p>
                     </div>
                     <span className="rounded-xl bg-white px-4 py-2 font-mono text-2xl sm:text-3xl font-extrabold tracking-widest text-amber-900 shadow-sm border border-amber-200">
@@ -1076,7 +1076,7 @@ export function RecipientDashboard({
                     [
                       ["recipient_pickup", "Self Pickup"],
                       ["donor_drop", "Donor Drop-off"],
-                      ["volunteer_courier", "Volunteer Run"],
+                      ["volunteer_courier", "Rider Delivery"],
                     ] as const
                   ).map(([mode, label]) => (
                     <button
@@ -1113,7 +1113,7 @@ export function RecipientDashboard({
                     className="h-4 w-4 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
                   />
                   <Bike className="h-4 w-4 text-emerald-600" />
-                  Need Volunteer Rider?
+                  Need Delivery Rider?
                   {selectedDonation.need_volunteer && (
                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                       Requested by Donor
@@ -1148,7 +1148,7 @@ export function RecipientDashboard({
                   </div>
                 ) : (
                   <p className="text-[11px] text-slate-500">
-                    Unchecked = Self Pickup / Donor Drop (not sent to Volunteer Board).
+                    Unchecked = Self Pickup / Donor Drop (not sent to Rider Board).
                   </p>
                 )}
               </div>

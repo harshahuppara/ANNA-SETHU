@@ -143,9 +143,9 @@ export function App() {
   const alertCount = urgentRiderCount + activeFoodCount;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-50 pb-20 md:pb-10">
-      {/* Top Emerald Utility Strip + Language Toggle */}
-      <div className="bg-emerald-700 text-white">
+    <div className="min-h-screen overflow-x-hidden bg-[#F8F6F1] pb-20 md:pb-10">
+      {/* Top Forest Emerald Utility Strip + Language Toggle */}
+      <div className="bg-[#065F46] text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-xs">
           <div className="flex items-center gap-4">
             <span className="font-medium text-emerald-100">
@@ -180,7 +180,7 @@ export function App() {
       </div>
 
       {/* Main Header + LARGE Top Role Board */}
-      <header className="md:sticky md:top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
+      <header className="md:sticky md:top-0 z-40 border-b border-[#D6CFC7] bg-white/95 shadow-sm backdrop-blur">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 space-y-2.5 sm:space-y-3">
           <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
             <button
@@ -199,53 +199,53 @@ export function App() {
               </div>
             </button>
 
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
               <button
                 onClick={() => setView("landing")}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold transition ${
+                className={`shrink-0 inline-flex items-center gap-2 rounded-xl border px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold shadow-sm transition ${
                   view === "landing"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-[#D6CFC7] bg-[#FAF8F5] text-slate-700 hover:border-slate-400 hover:bg-[#EFECE6]"
                 }`}
               >
-                <Home className="h-3.5 w-3.5" />
+                <Home className="h-4 w-4 sm:h-5 sm:w-5" />
                 {t.homeBtn}
               </button>
               <button
                 onClick={() => setView("volunteer")}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold transition ${
+                className={`shrink-0 inline-flex items-center gap-2 rounded-xl border px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold shadow-sm transition ${
                   view === "volunteer"
-                    ? "bg-emerald-600 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "border-[#065F46] bg-[#065F46] text-white"
+                    : "border-[#D6CFC7] bg-[#FAF8F5] text-slate-800 hover:border-[#065F46] hover:bg-emerald-50"
                 }`}
               >
-                <Bike className="h-3.5 w-3.5" />
+                <Bike className={`h-4 w-4 sm:h-5 sm:w-5 ${view === "volunteer" ? "text-white" : "text-[#065F46]"}`} />
                 {t.volunteerBtn}
               </button>
               <button
                 onClick={() =>
                   setView(urgentRiderCount > 0 ? "volunteer" : "recipient")
                 }
-                title={`${activeFoodCount} active food lots • ${urgentRiderCount} runs needing a volunteer rider`}
-                className="shrink-0 relative inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 transition"
+                title={`${activeFoodCount} active food lots • ${urgentRiderCount} runs needing a rider`}
+                className="shrink-0 relative inline-flex items-center gap-2 rounded-xl border border-orange-300 bg-orange-50 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-[#9A3412] shadow-sm hover:bg-orange-100 transition"
               >
-                <Bell className="h-3.5 w-3.5 text-amber-600" />
+                <Bell className="h-4 w-4 sm:h-5 sm:w-5 text-[#C2410C]" />
                 <span>{t.alertsBtn}</span>
                 {alertCount > 0 && (
-                  <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  <span className="rounded-full bg-[#C2410C] px-2 py-0.5 text-[11px] font-extrabold text-white">
                     {alertCount}
                   </span>
                 )}
               </button>
               <button
                 onClick={() => setView("impact")}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold transition ${
+                className={`shrink-0 inline-flex items-center gap-2 rounded-xl border px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold shadow-sm transition ${
                   view === "impact"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-[#D6CFC7] bg-[#FAF8F5] text-slate-700 hover:border-slate-400 hover:bg-[#EFECE6]"
                 }`}
               >
-                <BarChart3 className="h-3.5 w-3.5" />
+                <BarChart3 className={`h-4 w-4 sm:h-5 sm:w-5 ${view === "impact" ? "text-white" : "text-emerald-700"}`} />
                 {t.impactBtn}
               </button>
             </div>
@@ -257,8 +257,8 @@ export function App() {
               onClick={() => setView("donor")}
               className={`flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 rounded-2xl border-2 p-2 sm:p-3 text-center sm:text-left transition ${
                 view === "donor"
-                  ? "border-emerald-600 bg-emerald-600 text-white shadow-md"
-                  : "border-slate-200 bg-slate-50 text-slate-800 hover:border-emerald-300 hover:bg-emerald-50/50"
+                  ? "border-[#065F46] bg-[#065F46] text-white shadow-md"
+                  : "border-[#D6CFC7] bg-[#FAF8F5] text-slate-900 hover:border-[#065F46] hover:bg-emerald-50/50"
               }`}
             >
               <span
@@ -287,7 +287,7 @@ export function App() {
               className={`flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 rounded-2xl border-2 p-2 sm:p-3 text-center sm:text-left transition ${
                 view === "recipient"
                   ? "border-blue-600 bg-blue-600 text-white shadow-md"
-                  : "border-slate-200 bg-slate-50 text-slate-800 hover:border-blue-300 hover:bg-blue-50/50"
+                  : "border-[#D6CFC7] bg-[#FAF8F5] text-slate-800 hover:border-blue-300 hover:bg-blue-50/50"
               }`}
             >
               <span
@@ -316,7 +316,7 @@ export function App() {
               className={`flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 rounded-2xl border-2 p-2 sm:p-3 text-center sm:text-left transition ${
                 view === "admin"
                   ? "border-slate-900 bg-slate-900 text-white shadow-md"
-                  : "border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-400 hover:bg-slate-100"
+                  : "border-[#D6CFC7] bg-[#FAF8F5] text-slate-800 hover:border-[#B1A79C] hover:bg-[#EFECE6]"
               }`}
             >
               <span
@@ -522,7 +522,7 @@ export function App() {
       />
 
       {/* Footer */}
-      <footer className="mt-10 border-t border-slate-200 bg-white">
+      <footer className="mt-10 border-t border-[#D6CFC7] bg-[#FAF8F5]">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
           <p className="font-medium text-slate-600">
             © {new Date().getFullYear()} <span className="font-bold text-slate-900">ANNA SETHU</span> — Surplus Food Redistribution Network

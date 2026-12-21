@@ -32,7 +32,7 @@ export function UpiPayModal({
       ? Math.round(donation.price_inr * delivery.quantity_claimed)
       : 0;
   const upiId = delivery.volunteer_upi_id?.trim() || "";
-  const riderName = delivery.volunteer_name || "Anna Sethu Volunteer";
+  const riderName = delivery.volunteer_name || "Anna Sethu Rider";
   const upiUri = upiId
     ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
         riderName
@@ -61,8 +61,8 @@ export function UpiPayModal({
       );
       onToast(
         isCash
-          ? `Submitted Cash payment of ₹${riderFee}. Waiting for Volunteer confirmation.`
-          : `Submitted UPI Ref (${utrRef.trim()}). Waiting for Volunteer to confirm receipt.`
+          ? `Submitted Cash payment of ₹${riderFee}. Waiting for Rider confirmation.`
+          : `Submitted UPI Ref (${utrRef.trim()}). Waiting for Rider to confirm receipt.`
       );
       await onRefresh();
       onClose();
@@ -82,7 +82,7 @@ export function UpiPayModal({
               <IndianRupee className="h-5 w-5" />
             </span>
             <div>
-              <h3 className="text-sm font-extrabold">Pay Volunteer Rider • ₹{riderFee}</h3>
+              <h3 className="text-sm font-extrabold">Pay Delivery Rider • ₹{riderFee}</h3>
               <p className="text-[11px] text-emerald-100">
                 {delivery.food_name} ({delivery.est_distance_km} km)
               </p>
